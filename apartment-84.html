@@ -17,6 +17,30 @@ function opening(x,z,w,axis,kind,sill,head,swing=0){let g=new T.Group();g.positi
 if(kind==='window'){bar(trim,0,sill+.025,w,.05,.095);let count=w>2.7?3:2;for(let i=1;i<count;i++)bar(trim,-w/2+w*i/count,(head+sill)/2,.035,head-sill,.065);bar(glass,0,(head+sill)/2,w-.07,head-sill-.06,.014).castShadow=false;collision.push([x-w/2,z-.08,x+w/2,z+.08]);for(let sign of [-1,1]){let geo=new T.PlaneGeometry(.32,head-.06,24,8),p=geo.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,.055*Math.sin(p.getX(i)*85));geo.computeVertexNormals();linen.side=T.DoubleSide;let curtain=new T.Mesh(geo,linen);curtain.position.set(x+sign*(w/2-.11),head/2+.06,z+(z>0?-.17:.17));curtain.castShadow=true;fabric.add(curtain)}}
 else{let pivot=new T.Group();g.add(pivot);pivot.position.x=-w/2+.045;const len=w-.09;let leaf=box(pivot,doorMat,len/2,head/2,0,len,head-.035,.04);box(pivot,metal,len-.09,1,.052,.11,.035,.065);pivot.rotation.y=swing*Math.PI*.49;g.updateWorldMatrix(true,true);let A=leaf.localToWorld(new T.Vector3(-.5,0,0)),B=leaf.localToWorld(new T.Vector3(.5,0,0));doors.push([A.x,A.z,B.x,B.z]);}}
 opening(-.94745,4.55,3.4581,0,'window',.224,2.3);opening(2.93185,4.75,2.0831,0,'window',.198,2.3);opening(5.66815,4.75,2.0831,0,'window',.198,2.3);opening(.00515,-4.75,1.1329,0,'window',1.054,2.3);opening(4.28555,-2.0858,1.0985,0,'door',0,2);opening(-3.1935,.22715,.9151,1,'door',0,2.083,-1);opening(1.88,.75,.956,0,'door',0,2.083,-1);opening(4.86,.75,.958,0,'door',0,2.083,-1);opening(5.49,.18,.96,1,'door',0,2.083,1);
+// Furniture anchors follow the marked floor plan. Local dimensions are metres.
+const furnishings=new T.Group();walls.add(furnishings);
+const wood=mat(0xc1a786),chalk=mat(0xe8e4da),cloth=mat(0xcfc8b9),sheet=mat(0xf6f3eb),duvet=mat(0xc1c1b3),inkMat=mat(0x272b29),porcelain=mat(0xf2f0e8),basin=mat(0xc5cfca);
+function item(name,px,py,w,d,angle=0,solid=true){
+ let g=new T.Group();g.name=name;g.position.set((px-740)/85-3.2,0,(py-1218)/85+4.55);g.rotation.y=angle;furnishings.add(g);
+ if(solid){let c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle)),a=(w*c+d*s)/2,b=(d*c+w*s)/2;collision.push([g.position.x-a,g.position.z-b,g.position.x+a,g.position.z+b])}return g}
+function part(g,m,x,y,z,w,h,d){return box(g,m,x,y,z,w,h,d)}
+function oval(g,m,x,y,z,w,h,d){let o=new T.Mesh(new T.SphereGeometry(.5,24,12),m);o.scale.set(w,h,d);o.position.set(x,y,z);g.add(o);o.castShadow=o.receiveShadow=true;return o}
+function bed(px,py,w,rot){let d=2.06,g=item('침대',px,py,w,d,rot);part(g,wood,0,.135,0,w,.25,d);part(g,sheet,0,.35,0,w-.035,.21,d-.05);part(g,duvet,0,.475,-.29,w-.015,.08,1.36);part(g,cloth,0,.52,-.84,w,.035,.26);part(g,wood,0,.49,d/2-.035,w,.91,.07);let n=w>1.55?2:1;for(let j=0;j<n;j++)oval(g,sheet,(j-(n-1)/2)*.79,.50,.67,.69,.16,.38)}
+bed(545,1040,1.86,-Math.PI/2);bed(1307,1113,1.12,0);bed(1541,1116,1.12,0);
+for(let [x,z] of [[477,910],[480,1163]]){let g=item('협탁',x,z,.46,.43);part(g,wood,0,.235,0,.46,.45,.43)}
+for(let [x,w] of [[1294,1.54],[1541,1.22]]){let g=item('옷장',x,932,w,.53);part(g,wood,0,1.06,0,w,2.12,.53);for(let s of [-1,1])part(g,chalk,s*w/4,1.08,.273,w/2-.009,2.06,.026)}
+let sofa=item('소파',796,1011,.91,2.27);part(sofa,wood,0,.145,0,.78,.19,2.13);part(sofa,cloth,-.38,.52,0,.16,.64,2.27);for(let s of [-1,1]){part(sofa,cloth,.025,.34,s*.52,.72,.24,1.025);part(sofa,cloth,0,.43,s*1.08,.9,.41,.11)}
+let tv=item('벽걸이 TV',1103,1012,.08,1.74);part(tv,inkMat,0,1.28,0,.06,.98,1.74);
+function cabinet(name,x,y,w,d,h=.9){let g=item(name,x,y,w,d);part(g,wood,0,h/2,0,w,h-.045,d);part(g,chalk,0,h-.02,0,w+.01,.04,d+.01);return g}
+let sink=cabinet('싱크대',1025,452,2.02,.45);part(sink,metal,-.2,.902,0,.56,.015,.33);part(sink,basin,-.2,.915,0,.49,.012,.26);part(sink,metal,-.2,1.01,-.17,.025,.22,.025);part(sink,metal,-.2,1.11,-.115,.025,.025,.13);
+cabinet('주방 측면 조리대',1097,503,.40,.77);cabinet('아일랜드 식탁',1037,550,1.81,.37);
+for(let [z,name] of [[606,'냉장고'],[671,'냉동고'],[734,'김치냉장고']]){let g=item(name,866,z,.69,.69);part(g,trim,0,.9,0,.69,1.8,.69);part(g,chalk,.354,1.02,0,.022,1.45,.68);part(g,metal,.373,1.06,.235,.025,.32,.022)}
+let table=item('식탁',1023,650,1.27,.73);part(table,wood,0,.735,0,1.27,.055,.73);for(let x of [-.51,.51])for(let z of [-.26,.26])part(table,wood,x,.355,z,.045,.71,.045);
+for(let x of [991,1053])for(let [y,sign] of [[600,-1],[703,1]]){let g=item('식탁 의자',x,y,.4,.42);part(g,cloth,0,.45,0,.40,.07,.42);part(g,wood,0,.65,.19*sign,.4,.4,.036);for(let a of [-.15,.15])for(let b of [-.15,.15])part(g,wood,a,.215,b,.032,.43,.032)}
+let tub=item('욕조',1541,704,1.2,.62);part(tub,porcelain,0,.24,0,1.2,.46,.62);oval(tub,basin,0,.47,0,1.04,.035,.48);
+let vanity=cabinet('세면대',1565,783,.58,.49,.78);oval(vanity,porcelain,0,.81,0,.50,.13,.38);oval(vanity,basin,0,.866,0,.40,.03,.29);part(vanity,metal,.22,.92,0,.035,.20,.035);
+let wc=item('변기',1552,850,.66,.40);oval(wc,porcelain,0,.26,0,.58,.45,.39);oval(wc,sheet,-.06,.47,0,.49,.065,.40);part(wc,porcelain,.255,.53,0,.12,.49,.36);
+
 const sun=new T.DirectionalLight(0xffe3b9,2.5);sun.position.set(-5,8,11);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10});sun.shadow.normalBias=.013;sun.shadow.bias=-.0002;S.add(sun,new T.HemisphereLight(0xfff7e9,0xc6b8a3,1.9));let ambient=new T.AmbientLight(0xffffff,.24);S.add(ambient);
 const seg=paths.slice();for(const [x,z,w] of [[-.94745,4.55,3.4581],[2.93185,4.75,2.0831],[5.66815,4.75,2.0831],[.00515,-4.75,1.1329],[4.28555,-2.0858,1.0985]])for(let off of [-.028,.028])seg.push([[x-w/2,z+off],[x+w/2,z+off]]);
 let coords=new Float32Array(seg.length*6),geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(coords,3));let ink=new T.LineSegments(geo,new T.LineBasicMaterial({color:0x484b45}));ink.frustumCulled=false;S.add(ink);
@@ -51,6 +75,7 @@ const previewMaterials=new Map([[wallTopFaces,wallClays]]);
 const previewMeshes=[];
 for(const group of [walls,floor])group.traverse(o=>{if(o.isMesh)previewMeshes.push([o,o.material])});
 function draw(final){
+  furnishings.visible=final;
   fabric.visible=final;
   for(const [mesh,material] of previewMeshes)mesh.material=final?material:(previewMaterials.get(material)??clay);
   r.render(S,camera);
