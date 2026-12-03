@@ -26,8 +26,10 @@ function item(name,px,py,angle=0){
 }
 function part(g,m,x,y,z,w,h,d){return box(g,m,x,y,z,w,h,d)}
 function oval(g,m,x,y,z,w,h,d){let o=new T.Mesh(new T.SphereGeometry(.5,24,12),m);o.scale.set(w,h,d);o.position.set(x,y,z);g.add(o);o.castShadow=o.receiveShadow=true;return o}
-function bed(px,py,w,rot){let d=2.06,g=item('침대',px,py,rot);part(g,wood,0,.135,0,w,.25,d);part(g,sheet,0,.35,0,w-.035,.21,d-.05);part(g,duvet,0,.475,-.29,w-.015,.08,1.36);part(g,cloth,0,.52,-.84,w,.035,.26);part(g,wood,0,.49,d/2-.035,w,.91,.07);let n=w>1.55?2:1;for(let j=0;j<n;j++)oval(g,sheet,(j-(n-1)/2)*.79,.50,.67,.69,.16,.38)}
-bed(545,1040,1.86,-Math.PI/2);bed(1307,1113,1.12,0);bed(1541,1116,1.12,0);
+function bed(name,px,py,w,rot){let d=2.06,g=item(name,px,py,rot);part(g,wood,0,.135,0,w,.25,d);part(g,sheet,0,.35,0,w-.035,.21,d-.05);part(g,duvet,0,.475,-.29,w-.015,.08,1.36);part(g,cloth,0,.52,-.84,w,.035,.26);part(g,wood,0,.49,d/2-.035,w,.91,.07);let n=w>1.55?2:1;for(let j=0;j<n;j++)oval(g,sheet,(j-(n-1)/2)*.79,.50,.67,.69,.16,.38)}
+bed('룸 1 킹사이즈 침대',535,1040,1.93,-Math.PI/2);
+bed('룸 2 싱글 침대',1307,1128,1.12,0);
+bed('룸 3 싱글 침대',1541,1128,1.12,0);
 for(let [x,z] of [[477,910],[480,1163]]){let g=item('협탁',x,z);part(g,wood,0,.235,0,.46,.45,.43)}
 for(let [x,w] of [[1294,1.54],[1541,1.22]]){let g=item('옷장',x,932);part(g,wood,0,1.06,0,w,2.12,.53);for(let s of [-1,1])part(g,chalk,s*w/4,1.08,.273,w/2-.009,2.06,.026)}
 let sofa=item('소파',796,1011);part(sofa,wood,0,.145,0,.78,.19,2.13);part(sofa,cloth,-.38,.52,0,.16,.64,2.27);for(let s of [-1,1]){part(sofa,cloth,.025,.34,s*.52,.72,.24,1.025);part(sofa,cloth,0,.43,s*1.08,.9,.41,.11)}
@@ -36,11 +38,11 @@ function cabinet(name,x,y,w,d,h=.9){let g=item(name,x,y);part(g,wood,0,h/2,0,w,h
 let sink=cabinet('싱크대',1025,452,2.02,.45);part(sink,metal,-.2,.902,0,.56,.015,.33);part(sink,basin,-.2,.915,0,.49,.012,.26);part(sink,metal,-.2,1.01,-.17,.025,.22,.025);part(sink,metal,-.2,1.11,-.115,.025,.025,.13);
 cabinet('주방 측면 조리대',1097,503,.40,.77);cabinet('아일랜드 식탁',1037,550,1.81,.37);
 for(let [z,name] of [[606,'냉장고'],[671,'냉동고'],[734,'김치냉장고']]){let g=item(name,866,z);part(g,trim,0,.9,0,.69,1.8,.69);part(g,chalk,.354,1.02,0,.022,1.45,.68);part(g,metal,.373,1.06,.235,.025,.32,.022)}
-let table=item('식탁',1023,650);part(table,wood,0,.735,0,1.27,.055,.73);for(let x of [-.51,.51])for(let z of [-.26,.26])part(table,wood,x,.355,z,.045,.71,.045);
-for(let x of [991,1053])for(let [y,sign] of [[600,-1],[703,1]]){let g=item('식탁 의자',x,y);part(g,cloth,0,.45,0,.40,.07,.42);part(g,wood,0,.65,.19*sign,.4,.4,.036);for(let a of [-.15,.15])for(let b of [-.15,.15])part(g,wood,a,.215,b,.032,.43,.032)}
+let table=item('식탁',1020,645);part(table,wood,0,.735,0,1.27,.055,.73);for(let x of [-.51,.51])for(let z of [-.26,.26])part(table,wood,x,.355,z,.045,.71,.045);
+for(let x of [988,1050])for(let [y,sign] of [[600,-1],[689,1]]){let g=item('식탁 의자',x,y);part(g,cloth,0,.45,0,.40,.07,.42);part(g,wood,0,.65,.19*sign,.4,.4,.036);for(let a of [-.15,.15])for(let b of [-.15,.15])part(g,wood,a,.215,b,.032,.43,.032)}
 let tub=item('욕조',1541,704);part(tub,porcelain,0,.24,0,1.2,.46,.62);oval(tub,basin,0,.47,0,1.04,.035,.48);
-let vanity=cabinet('세면대',1565,783,.58,.49,.78);oval(vanity,porcelain,0,.81,0,.50,.13,.38);oval(vanity,basin,0,.866,0,.40,.03,.29);part(vanity,metal,.22,.92,0,.035,.20,.035);
-let wc=item('변기',1552,850);oval(wc,porcelain,0,.26,0,.58,.45,.39);oval(wc,sheet,-.06,.47,0,.49,.065,.40);part(wc,porcelain,.255,.53,0,.12,.49,.36);
+let vanity=cabinet('세면대',1578,783,.58,.49,.78);vanity.rotation.y=-Math.PI/2;oval(vanity,porcelain,0,.81,0,.50,.13,.38);oval(vanity,basin,0,.866,0,.40,.03,.29);part(vanity,metal,.22,.92,0,.035,.20,.035);
+let wc=item('변기',1564,850);oval(wc,porcelain,0,.26,0,.58,.45,.39);oval(wc,sheet,-.06,.47,0,.49,.065,.40);part(wc,porcelain,.255,.53,0,.12,.49,.36);
 
 const sun=new T.DirectionalLight(0xffe5ce,2.0);sun.position.set(-5,8,11);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10});sun.shadow.radius=2.4;sun.shadow.normalBias=.009;sun.shadow.bias=-.0002;S.add(sun,new T.HemisphereLight(0xf1f5ff,0xc1ab93,1.5));let ambient=new T.AmbientLight(0xffffff,.24);S.add(ambient);
 const seg=paths.slice();for(const [x,z,w] of [[-.94745,4.55,3.4581],[2.93185,4.75,2.0831],[5.66815,4.75,2.0831],[.00515,-4.75,1.1329],[4.28555,-2.0858,1.0985]])for(let off of [-.028,.028])seg.push([[x-w/2,z+off],[x+w/2,z+off]]);
