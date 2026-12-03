@@ -125,17 +125,83 @@ const finishes={
   modern:surfaceFinish(wallpaper(0x88857f,.024),tileFloor(0xffffff,'#626265','#505054','rgba(215,215,220,.07)')),
   blue:surfaceFinish(wallpaper(0xe3eaf0,.035),tileFloor(0xffffff,'#dedbd2','#bcbab3','rgba(56,76,96,.18)'))
 };
+// Mount detailed seating at the plan's existing sofa anchor. Each finish
+// has its own group so both halves of the wipe can render different meshes.
+const seatModels={
+  warm:'SheenWoodLeatherSofa',
+  modern:'GlamVelvetSofa',
+  blue:'SheenChair'
+};
+const seating=new Map(),loadingSeats=new Map();
+async function loadSeating(style){
+  const {GLTFLoader}=await import('./assets/three/GLTFLoader.js');
+  const {scene}=await new GLTFLoader().loadAsync(`assets/furniture/${seatModels[style]}.glb`);
+  const lights=[];
+  scene.traverse(node=>{
+    if(node.isLight||node.isCamera)lights.push(node);
+    if(!node.isMesh)return;
+    node.castShadow=node.receiveShadow=true;
+    const material=node.material;
+    if(style==='blue'&&material.name.startsWith('fabric')){
+      material.color.setHex(0x254a78);
+      if(material.sheenColor)material.sheenColor.setHex(0x4f7197);
+    }
+    if(style==='modern'&&material.name.includes('fabric')){
+      material.color.setHex(0x49494a);
+      if(material.sheenColor)material.sheenColor.setHex(0x777573);
+    }
+  });
+  for(const light of lights)light.removeFromParent();
+  scene.rotation.y=Math.PI/2;
+  scene.updateMatrixWorld(true);
+  const bounds=new T.Box3().setFromObject(scene);
+  const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+  const width=style==='blue'?.97:2.27;
+  const scale=Math.min(width/size.z,.91/size.x);
+  scene.scale.multiplyScalar(scale);
+  scene.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+  const group=new T.Group();
+  group.add(scene);
+  if(style==='blue'){
+    const second=scene.clone(true);
+    scene.position.z-=.55;second.position.z+=.55;
+    group.add(second);
+  }
+  group.position.copy(sofa.position);
+  group.visible=false;
+  furnishings.add(group);
+  seating.set(finishes[style],group);
+}
+function ensureSeating(style){
+  if(!loadingSeats.has(style)){
+    loadingSeats.set(style,loadSeating(style).catch(error=>{
+      loadingSeats.delete(style);
+      throw error;
+    }));
+  }
+  return loadingSeats.get(style);
+}
+let selectionRequest=0;
 let selectedRender=null,previousRender=null,renderShownAt=0;
 let renderWidth=0,renderHeight=0;
 function clearRender(){
+  selectionRequest++;
   selectedRender=previousRender=null;
   for(const button of renderButtons)button.setAttribute('aria-pressed','false');
 }
 for(const button of renderButtons){
-  button.onclick=()=>{
+  button.onclick=async()=>{
     if(phase<3||active||flight)return;
     const finish=finishes[button.dataset.render];
     if(selectedRender===finish){clearRender();return}
+    const request=++selectionRequest;
+    try{await ensureSeating(button.dataset.render)}catch(error){
+      if(request===selectionRequest)document.getElementById('msg').textContent='가구 파일을 불러오지 못했습니다. 스타일을 다시 선택해 주세요.';
+      console.error(error);
+      return;
+    }
+    if(request!==selectionRequest||active||flight||phase<3)return;
+    document.getElementById('msg').textContent='';
     previousRender=selectedRender;
     selectedRender=finish;
     renderShownAt=performance.now();
@@ -153,7 +219,7 @@ function ui(){
 }
 function selectView(view){
   if(!view&&active===null)return;
-  clearRender();
+  selectionRequest++;
   const now=performance.now();
   flight={start:now,position:camera.position.clone(),rotation:camera.quaternion.clone(),fov:camera.fov};
   active=view;
@@ -223,6 +289,9 @@ const previewMaterials=new Map([[wallTopFaces,wallClays]]);
 const previewMeshes=[];
 for(const group of [walls,floor])group.traverse(o=>{if(o.isMesh)previewMeshes.push([o,o.material])});
 function draw(final,finish=null){
+  const currentSeat=final?seating.get(finish):null;
+  sofa.visible=!currentSeat;
+  for(const group of seating.values())group.visible=group===currentSeat;
   fabric.visible=final;
   for(const [mesh,material] of previewMeshes)mesh.material=final?(finish?.get(material)??material):(previewMaterials.get(material)??clay);
   r.render(S,camera);
