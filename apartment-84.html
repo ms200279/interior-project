@@ -78,46 +78,66 @@ let step=0,phase=0,from=0,start=0,active=null,flight=null,old=-1;
 const prev=document.getElementById('prev'),next=document.getElementById('next');
 const renderControls=document.getElementById('render-controls');
 const renderButtons=Array.from(renderControls.querySelectorAll('button'));
-const projectedMaterials=new Map();
-const bufferSize=new T.Vector2();
-const furnitureMeshes=new Set();
-furnishings.traverse(mesh=>{if(mesh.isMesh)furnitureMeshes.add(mesh)});
-let selectedRender=null,previousRender=null,requestId=0,renderShownAt=0;
+// Wall geometry is built in horizontal slices. World coordinates keep the
+// paper grain continuous across the joints and around the window headers.
+function wallpaper(color, woven){
+  const paper=mat(color,.95);
+  paper.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 paperPosition;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\npaperPosition=(modelMatrix*vec4(position,1.0)).xyz;'
+    );
+    shader.uniforms.weave={value:woven};
+    shader.fragmentShader='varying vec3 paperPosition; uniform float weave;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>', `#include <color_fragment>
+       vec2 uv=vec2(paperPosition.x+paperPosition.z,paperPosition.y)*110.0;
+       float fibre=sin(uv.x)*sin(uv.y*1.7);
+       float band=1.0-smoothstep(.4,2.0,max(fwidth(uv.x),fwidth(uv.y)));
+       diffuseColor.rgb*=1.0+weave*fibre*band;`
+    );
+  };
+  return paper;
+}
+function tileFloor(base,tile,joint,grain){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=256;
+  const c=canvas.getContext('2d');
+  c.fillStyle=tile;c.fillRect(0,0,256,256);
+  c.fillStyle=grain;
+  for(let i=0;i<3600;i++)c.fillRect(rand()*256,rand()*256,rand()*2+1,rand()+1);
+  c.fillStyle=joint;c.fillRect(0,0,1,256);c.fillRect(0,0,256,1);
+  const texture=new T.CanvasTexture(canvas);
+  texture.colorSpace=T.SRGBColorSpace;
+  texture.wrapS=texture.wrapT=T.RepeatWrapping;
+  texture.repeat.set(4/.8,1.6/.8);
+  texture.anisotropy=tex.anisotropy;
+  const finish=mat(base,.78);
+  finish.map=texture;
+  return finish;
+}
+function surfaceFinish(paper,floorMaterial){
+  return new Map([[white,paper],[wallTopFaces,wallTopFaces.map(m=>m===white?paper:m)],[oak,floorMaterial]]);
+}
+const honeyOak=oak.clone();
+honeyOak.color.setHex(0xf5dbba);
+const finishes={
+  warm:surfaceFinish(wallpaper(0xeee0cd,.045),honeyOak),
+  modern:surfaceFinish(wallpaper(0x88857f,.024),tileFloor(0xffffff,'#626265','#505054','rgba(215,215,220,.07)')),
+  blue:surfaceFinish(wallpaper(0xe3eaf0,.035),tileFloor(0xffffff,'#dedbd2','#bcbab3','rgba(56,76,96,.18)'))
+};
+let selectedRender=null,previousRender=null,renderShownAt=0;
 let renderWidth=0,renderHeight=0;
 function clearRender(){
-  requestId++;
   selectedRender=previousRender=null;
   for(const button of renderButtons)button.setAttribute('aria-pressed','false');
 }
-function loadFinish(style){
-  if(!projectedMaterials.has(style)){
-    const pending=new T.TextureLoader().loadAsync(`renders/${style}.jpg`).then(texture=>{
-      texture.colorSpace=T.SRGBColorSpace;
-      const material=new T.MeshBasicMaterial({map:texture,toneMapped:false});
-      // Project the fixed-view photograph only onto visible furniture fragments.
-      // Original geometry and depth testing protect walls, windows and openings.
-      material.onBeforeCompile=shader=>{
-        shader.uniforms.bufferSize={value:bufferSize};
-        shader.fragmentShader='uniform vec2 bufferSize;\n'+shader.fragmentShader.replace(
-          '#include <map_fragment>',
-          'diffuseColor *= texture2D(map, gl_FragCoord.xy / bufferSize);'
-        );
-      };
-      return material;
-    }).catch(error=>{projectedMaterials.delete(style);throw error});
-    projectedMaterials.set(style,pending);
-  }
-  return projectedMaterials.get(style);
-}
 for(const button of renderButtons){
-  button.onclick=async()=>{
-    if(button.getAttribute('aria-pressed')==='true'){clearRender();return}
-    const id=++requestId;
-    let material;
-    try{material=await loadFinish(button.dataset.render)}catch(error){console.error(error);return}
-    if(id!==requestId||phase<3||active||flight)return;
+  button.onclick=()=>{
+    if(phase<3||active||flight)return;
+    const finish=finishes[button.dataset.render];
+    if(selectedRender===finish){clearRender();return}
     previousRender=selectedRender;
-    selectedRender=material;
+    selectedRender=finish;
     renderShownAt=performance.now();
     for(const option of renderButtons)option.setAttribute('aria-pressed',String(option===button));
   };
@@ -184,7 +204,6 @@ function resize(){
   renderWidth=width;
   renderHeight=height;
   r.setSize(width,height);
-  r.getDrawingBufferSize(bufferSize);
   camera.aspect=width/height;
   camera.updateProjectionMatrix();
 }
@@ -205,7 +224,7 @@ const previewMeshes=[];
 for(const group of [walls,floor])group.traverse(o=>{if(o.isMesh)previewMeshes.push([o,o.material])});
 function draw(final,finish=null){
   fabric.visible=final;
-  for(const [mesh,material] of previewMeshes)mesh.material=finish&&furnitureMeshes.has(mesh)?finish:final?material:(previewMaterials.get(material)??clay);
+  for(const [mesh,material] of previewMeshes)mesh.material=final?(finish?.get(material)??material):(previewMaterials.get(material)??clay);
   r.render(S,camera);
 }
 function frame(now){requestAnimationFrame(frame);phase=from+(step-from)*clamp((now-start)/transitionMs);resize();setCamera(now);showRenderControls();if(phase===0){r.clear();return}let p=clamp(phase),rise=1-(1-clamp(phase-2))**3,wipe=selectedRender?sm(clamp((now-renderShownAt)/transitionMs)):0;if(p!==old){let n=p*seg.length;seg.forEach((s,i)=>{let a=s[0],b=s[1],k=clamp(n-i);coords.set([a[0],.012,a[1],a[0]+(b[0]-a[0])*k,.012,a[1]+(b[1]-a[1])*k],i*6)});geo.attributes.position.needsUpdate=true;geo.setDrawRange(0,2*Math.ceil(n));old=p}ink.visible=phase<2.995;walls.visible=rise>.0001;walls.scale.y=Math.max(.0001,rise);floor.visible=phase>2.001;
