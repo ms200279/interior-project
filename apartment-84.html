@@ -139,7 +139,6 @@ const previewMaterials=new Map([[wallTopFaces,wallClays]]);
 const previewMeshes=[];
 for(const group of [walls,floor])group.traverse(o=>{if(o.isMesh)previewMeshes.push([o,o.material])});
 function draw(final){
-  furnishings.visible=final;
   fabric.visible=final;
   for(const [mesh,material] of previewMeshes)mesh.material=final?material:(previewMaterials.get(material)??clay);
   r.render(S,camera);
