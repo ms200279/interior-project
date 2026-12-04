@@ -44,7 +44,7 @@ let tub=item('욕조',1541,704);part(tub,porcelain,0,.24,0,1.2,.46,.62);oval(tub
 let vanity=cabinet('세면대',1578,783,.58,.49,.78);vanity.rotation.y=-Math.PI/2;oval(vanity,porcelain,0,.81,0,.50,.13,.38);oval(vanity,basin,0,.866,0,.40,.03,.29);part(vanity,metal,.22,.92,0,.035,.20,.035);
 let wc=item('변기',1564,850);oval(wc,porcelain,0,.26,0,.58,.45,.39);oval(wc,sheet,-.06,.47,0,.49,.065,.40);part(wc,porcelain,.255,.53,0,.12,.49,.36);
 
-const sun=new T.DirectionalLight(0xffe5ce,2.0);sun.position.set(-5,8,11);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10});sun.shadow.radius=2.4;sun.shadow.normalBias=.009;sun.shadow.bias=-.0002;S.add(sun,new T.HemisphereLight(0xf1f5ff,0xc1ab93,1.5));let ambient=new T.AmbientLight(0xffffff,.24);S.add(ambient);
+const sun=new T.DirectionalLight(0xffe5ce,2.0);sun.position.set(-5,8,11);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10});sun.shadow.radius=2.4;sun.shadow.normalBias=.009;sun.shadow.bias=-.0002;const sky=new T.HemisphereLight(0xf1f5ff,0xc1ab93,1.5);S.add(sun,sky);let ambient=new T.AmbientLight(0xffffff,.24);S.add(ambient);
 const seg=paths.slice();for(const [x,z,w] of [[-.94745,4.55,3.4581],[2.93185,4.75,2.0831],[5.66815,4.75,2.0831],[.00515,-4.75,1.1329],[4.28555,-2.0858,1.0985]])for(let off of [-.028,.028])seg.push([[x-w/2,z+off],[x+w/2,z+off]]);
 let coords=new Float32Array(seg.length*6),geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(coords,3));let ink=new T.LineSegments(geo,new T.LineBasicMaterial({color:0x484b45}));ink.frustumCulled=false;S.add(ink);
 const transitionMs=2000,eyeHeight=1.5;
@@ -160,6 +160,75 @@ const finishColors={
   modern:{wood:0x65574e,woodDark:0x393534,carpet:0x737274,carpetBlue:0x505358},
   blue:{wood:0xc7ae84,woodDark:0x726454,carpet:0xa6bccb,carpetBlue:0x28578a}
 };
+// Bake diffuse bounce and broad window reflections once for the three finishes.
+let daylightEnvironment;
+function windowEnvironment(){
+  if(daylightEnvironment)return daylightEnvironment;
+  const studio=new T.Scene();
+  studio.background=new T.Color(0x858179);
+  const plane=new T.PlaneGeometry(1,1);
+  function panel(position,width,height,color,intensity){
+    const material=new T.MeshBasicMaterial({color,side:T.DoubleSide});
+    material.color.multiplyScalar(intensity);
+    const mesh=new T.Mesh(plane,material);
+    mesh.position.set(...position);
+    mesh.lookAt(0,0,0);
+    mesh.scale.set(width,height,1);
+    studio.add(mesh);
+  }
+  panel([-2,2,5],4,3,0xfff2dc,4);
+  panel([1,2,-5],2,2,0xe1edff,2);
+  panel([0,-3,0],10,10,0xb29a7b,.65);
+  const baker=new T.PMREMGenerator(r);
+  daylightEnvironment=baker.fromScene(studio,.035).texture;
+  baker.dispose();
+  plane.dispose();
+  studio.children.forEach(mesh=>mesh.material.dispose());
+  return daylightEnvironment;
+}
+
+// Model-space coordinates keep the grain attached to the fitted furniture.
+function furnitureSurface(material,woodGrain){
+  material.customProgramCacheKey=()=>woodGrain?'timber-v1':'weave-v1';
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 surfacePoint;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nsurfacePoint=position;');
+    shader.fragmentShader='varying vec3 surfacePoint;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>', '#include <color_fragment>\n'+(woodGrain?`
+        float rings=length(vec2(surfacePoint.y+.31,surfacePoint.z+.18))*240.
+                   +2.*sin(surfacePoint.x*12.+surfacePoint.z*10.);
+        float detail=1.-smoothstep(.3,3.,fwidth(rings));
+        float fibre=sin(rings+.45*sin(rings*2.))*detail;
+        diffuseColor.rgb*=1.+.10*fibre;`:`
+        vec2 weave=vec2(surfacePoint.x+surfacePoint.y,surfacePoint.z+surfacePoint.y)*920.;
+        vec2 visibility=1.-smoothstep(vec2(.3),vec2(3.),fwidth(weave));
+        float fibre=dot(cos(weave),visibility)*.5;
+        diffuseColor.rgb*=1.+.065*fibre;`)).replace(
+      '#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+.045*fibre,.12,1.);');
+  };
+}
+const contactCanvas=document.createElement('canvas');
+contactCanvas.width=contactCanvas.height=64;
+const contactContext=contactCanvas.getContext('2d');
+const falloff=contactContext.createRadialGradient(32,32,0,32,32,32);
+falloff.addColorStop(0,'rgba(53,41,31,.22)');
+falloff.addColorStop(.62,'rgba(53,41,31,.13)');
+falloff.addColorStop(1,'rgba(53,41,31,0)');
+contactContext.fillStyle=falloff;
+contactContext.fillRect(0,0,64,64);
+const contactMap=new T.CanvasTexture(contactCanvas);
+contactMap.colorSpace=T.SRGBColorSpace;
+const contactMaterial=new T.MeshBasicMaterial({map:contactMap,transparent:true,depthWrite:false});
+const contactPlane=new T.PlaneGeometry(1,1);
+function contactShade(localBounds){
+  const size=localBounds.getSize(new T.Vector3());
+  const shade=new T.Mesh(contactPlane,contactMaterial);
+  localBounds.getCenter(shade.position);
+  shade.position.y=.003;
+  shade.rotation.x=-Math.PI/2;
+  shade.scale.set(size.x*1.15,size.z*1.15,1);
+  return shade;
+}
 async function fittedPiece(anchor,style,loader){
   const [model,angle]=kitCatalog[anchor.name];
   const name=typeof model==='string'?model:model[style];
@@ -177,6 +246,16 @@ async function fittedPiece(anchor,style,loader){
     const material=node.material=node.material.clone();
     const tint=finishColors[style][material.name];
     if(tint!==undefined)material.color.setHex(tint);
+    if(material.name.startsWith('wood')){
+      material.roughness=.48;
+      furnitureSurface(material,true);
+    }else if(material.name.startsWith('carpet')&&(material.name!=='carpetWhite'||name.startsWith('bed'))){
+      material.roughness=.90;
+      furnitureSurface(material,false);
+    }else if(material.name.startsWith('metal')){
+      material.metalness=.72;
+      material.roughness=.32;
+    }
     if(material.name==='carpetWhite'){
       material.color.setHex(0xf5f2ea);
       material.roughness=name.startsWith('bed')?.94:.22;
@@ -196,7 +275,7 @@ async function fittedPiece(anchor,style,loader){
   frame.name=anchor.name;
   frame.position.copy(anchor.position);
   frame.rotation.copy(anchor.rotation);
-  frame.add(fit);
+  frame.add(fit,contactShade(target));
   return frame;
 }
 async function loadSeating(style){
@@ -233,6 +312,7 @@ async function loadSeating(style){
     scene.position.z-=.55;second.position.z+=.55;
     group.add(second);
   }
+  group.add(contactShade(new T.Box3().setFromObject(group,true)));
   group.position.copy(sofa.position);
   const loader=new GLTFLoader();
   const pieces=await Promise.all(kitAnchors.map(anchor=>fittedPiece(anchor,style,loader)));
@@ -240,6 +320,7 @@ async function loadSeating(style){
   interior.add(group,...pieces);
   interior.visible=false;
   furnishings.add(interior);
+  windowEnvironment();
   seating.set(finishes[style],interior);
 }
 function ensureSeating(style){
@@ -360,6 +441,9 @@ const previewMeshes=[];
 for(const group of [walls,floor])group.traverse(o=>{if(o.isMesh)previewMeshes.push([o,o.material])});
 function draw(final,finish=null){
   const currentSeat=final?seating.get(finish):null;
+  S.environment=currentSeat?daylightEnvironment:null;
+  sky.intensity=currentSeat ? .68 : 1.5;
+  ambient.intensity=currentSeat ? .08 : .24;
   sofa.visible=!currentSeat;
   for(const anchor of kitAnchors)anchor.visible=!currentSeat;
   for(const group of seating.values())group.visible=group===currentSeat;
