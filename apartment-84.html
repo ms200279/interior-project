@@ -133,6 +133,72 @@ const seatModels={
   blue:'SheenChair'
 };
 const seating=new Map(),loadingSeats=new Map();
+// Match each imported piece to the local envelope and orientation of its plan anchor.
+const halfTurn=Math.PI, quarterTurn=Math.PI/2;
+const kitCatalog={
+  '룸 1 킹사이즈 침대':['bedDouble',halfTurn],
+  '룸 2 싱글 침대':['bedSingle',halfTurn],
+  '룸 3 싱글 침대':['bedSingle',halfTurn],
+  '협탁':[{warm:'cabinetBedDrawerTable',modern:'cabinetBed',blue:'cabinetBedDrawer'},quarterTurn],
+  '옷장':['bookcaseClosedDoors',0],
+  '싱크대':['kitchenSink',0],
+  '주방 측면 조리대':['kitchenCabinetDrawer',-quarterTurn],
+  '아일랜드 식탁':['kitchenBar',0],
+  '냉장고':[{warm:'kitchenFridgeBuiltIn',modern:'kitchenFridge',blue:'kitchenFridge'},quarterTurn],
+  '냉동고':['kitchenFridge',quarterTurn],
+  '김치냉장고':['kitchenFridgeBuiltIn',quarterTurn],
+  '식탁':[{warm:'tableCross',modern:'tableGlass',blue:'tableRound'},0],
+  '식탁 의자':[{warm:'chairRounded',modern:'chairModernFrameCushion',blue:'chairModernCushion'},0],
+  '욕조':['bathtub',0],
+  '세면대':[{warm:'bathroomSink',modern:'bathroomSinkSquare',blue:'bathroomSinkSquare'},0],
+  '변기':[{warm:'toilet',modern:'toiletSquare',blue:'toiletSquare'},-quarterTurn]
+};
+const kitAnchors=furnishings.children.filter(anchor=>kitCatalog[anchor.name]);
+const kitSources=new Map();
+const finishColors={
+  warm:{wood:0xc29a71,woodDark:0x755540,carpet:0xc9ad90,carpetBlue:0xa58464},
+  modern:{wood:0x65574e,woodDark:0x393534,carpet:0x737274,carpetBlue:0x505358},
+  blue:{wood:0xc7ae84,woodDark:0x726454,carpet:0xa6bccb,carpetBlue:0x28578a}
+};
+async function fittedPiece(anchor,style,loader){
+  const [model,angle]=kitCatalog[anchor.name];
+  const name=typeof model==='string'?model:model[style];
+  if(!kitSources.has(name)){
+    kitSources.set(name,loader.loadAsync('assets/furniture/kenney/'+name+'.glb').catch(error=>{
+      kitSources.delete(name);
+      throw error;
+    }));
+  }
+  const source=(await kitSources.get(name)).scene.clone(true);
+  source.rotation.y=anchor.name==='식탁 의자'&&anchor.position.z>table.position.z?halfTurn:angle;
+  source.traverse(node=>{
+    if(!node.isMesh)return;
+    node.castShadow=node.receiveShadow=true;
+    const material=node.material=node.material.clone();
+    const tint=finishColors[style][material.name];
+    if(tint!==undefined)material.color.setHex(tint);
+    if(material.name==='carpetWhite'){
+      material.color.setHex(0xf5f2ea);
+      material.roughness=name.startsWith('bed')?.94:.22;
+    }
+  });
+  const local=anchor.clone(true);
+  local.position.set(0,0,0);
+  local.rotation.set(0,0,0);
+  const target=new T.Box3().setFromObject(local,true);
+  const sourceBounds=new T.Box3().setFromObject(source,true);
+  const scale=target.getSize(new T.Vector3()).divide(sourceBounds.getSize(new T.Vector3()));
+  const fit=new T.Group();
+  fit.add(source);
+  fit.scale.copy(scale);
+  fit.position.copy(target.min).sub(sourceBounds.min.multiply(scale));
+  const frame=new T.Group();
+  frame.name=anchor.name;
+  frame.position.copy(anchor.position);
+  frame.rotation.copy(anchor.rotation);
+  frame.add(fit);
+  return frame;
+}
 async function loadSeating(style){
   const {GLTFLoader}=await import('./assets/three/GLTFLoader.js');
   const {scene}=await new GLTFLoader().loadAsync(`assets/furniture/${seatModels[style]}.glb`);
@@ -168,9 +234,13 @@ async function loadSeating(style){
     group.add(second);
   }
   group.position.copy(sofa.position);
-  group.visible=false;
-  furnishings.add(group);
-  seating.set(finishes[style],group);
+  const loader=new GLTFLoader();
+  const pieces=await Promise.all(kitAnchors.map(anchor=>fittedPiece(anchor,style,loader)));
+  const interior=new T.Group();
+  interior.add(group,...pieces);
+  interior.visible=false;
+  furnishings.add(interior);
+  seating.set(finishes[style],interior);
 }
 function ensureSeating(style){
   if(!loadingSeats.has(style)){
@@ -291,6 +361,7 @@ for(const group of [walls,floor])group.traverse(o=>{if(o.isMesh)previewMeshes.pu
 function draw(final,finish=null){
   const currentSeat=final?seating.get(finish):null;
   sofa.visible=!currentSeat;
+  for(const anchor of kitAnchors)anchor.visible=!currentSeat;
   for(const group of seating.values())group.visible=group===currentSeat;
   fabric.visible=final;
   for(const [mesh,material] of previewMeshes)mesh.material=final?(finish?.get(material)??material):(previewMaterials.get(material)??clay);

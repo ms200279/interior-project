@@ -7,3 +7,5 @@ Models are distributed locally in their original GLB form. The viewer fits them 
 - [Sheen Chair](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SheenChair). Eric Chadwick, © 2020 Wayfair, LLC, [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 GLTFLoader and BufferGeometryUtils come from [Three.js r160](https://github.com/mrdoob/three.js/tree/r160/examples/jsm), with imports adapted to the embedded Three.js runtime. See ../three/LICENSE.
+
+Bedroom, dining, kitchen and bathroom meshes are from the [Kenney Furniture Kit](https://kenney.nl/assets/furniture-kit), distributed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The GLB files in kenney/ were obtained from the [RetroQUEST mirror](https://github.com/RetroDECK/RetroQUEST/tree/dfa19a5602a31f64bd890d15279a61f43b127328). The viewer fits them to the floor plan and adjusts their finishes.
