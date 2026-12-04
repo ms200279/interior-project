@@ -2,6 +2,7 @@
 #render-photos{position:fixed;inset:0;pointer-events:none}
 #render-photos img,#render-photos .overview-frame{position:absolute;inset:0;width:100%;height:100%}
 #render-photos img{object-fit:cover}
+#render-photos img.room4{object-position:center bottom}
 #render-photos .overview-frame{background:#f5f3ee}
 #render-photos img.overview{object-fit:contain;mask:url(assets/renders/overview-mask.svg) center/contain no-repeat}
 #render-photos .reveal{animation:living-wipe 2s ease-in-out both}
@@ -59,7 +60,7 @@ const transitionMs=2000,eyeHeight=1.5;
 const clamp=x=>Math.min(1,Math.max(0,x)),sm=x=>x*x*(3-2*x);
 const viewpoints=[
   {id:'living-view',position:new T.Vector3(-2.82,eyeHeight,.06),target:new T.Vector3(-1.32,1.03,2.28),width:100},
-  {id:'room4-view',position:new T.Vector3(2.15,eyeHeight,.38),target:new T.Vector3(2.40,1.18,-1.72),width:99},
+  {id:'room4-view',position:new T.Vector3(2.15,1.85,.38),target:new T.Vector3(2.38,.72,-1.35),width:99},
 ];
 const mapCanvas=document.getElementById('plan');
 const map=mapCanvas.getContext('2d');
@@ -432,6 +433,13 @@ function setCamera(now){
     if(progress===1)flight=null;
   }
   camera.updateProjectionMatrix();
+  if(active===viewpoints[1]){
+    // Match the bottom-aligned photo when a wide viewport trims its height.
+    const crop=Math.max(0,camera.aspect/(1592/988)-1);
+    const progress=flight?sm(clamp((now-flight.start)/transitionMs)):1;
+    camera.projectionMatrix.elements[9]-=crop*progress;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  }
 }
 const photoLayer=document.getElementById('render-photos');
 const moodNames=new Map(Object.entries(finishes).map(([name,finish])=>[finish,name]));
