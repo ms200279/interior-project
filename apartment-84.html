@@ -7,7 +7,7 @@
 #render-photos img.overview{object-fit:contain;mask:url(assets/renders/overview-mask.svg) center/contain no-repeat}
 #render-photos .reveal{animation:living-wipe 2s ease-in-out both}
 @keyframes living-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
-</style><body><div id="render-photos"></div><nav id="render-controls" aria-label="실사 렌더 스타일" hidden><button type="button" data-render="warm" aria-pressed="false">따뜻한 우드</button><button type="button" data-render="modern" aria-pressed="false">차분한 모던</button><button type="button" data-render="blue" aria-pressed="false">블루 포인트</button></nav><nav id="minimap" aria-label="도면과 고정 시점"><canvas id="plan" width="600" height="400" role="img" aria-label="아파트 평면도"></canvas><button class="orb" id="living-view" aria-label="룸 1 앞에서 거실 보기" title="룸 1 앞 · 거실" aria-pressed="false"></button><button class="orb" id="room4-view" aria-label="룸 4 앞에서 룸 4 보기" title="룸 4 앞 · 룸 4" aria-pressed="false"></button></nav><footer><nav aria-label="화면 이동"><button id="prev" aria-label="이전">←</button><button id="next" aria-label="다음">→</button></nav></footer><div id="msg"></div><script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
+</style><body><div id="render-photos"></div><nav id="render-controls" aria-label="실사 렌더 스타일" hidden><button type="button" data-render="warm" aria-pressed="false">따뜻한 우드</button><button type="button" data-render="modern" aria-pressed="false">차분한 모던</button><button type="button" data-render="blue" aria-pressed="false">블루 포인트</button></nav><nav id="minimap" aria-label="도면과 고정 시점" hidden><canvas id="plan" width="600" height="400" role="img" aria-label="아파트 평면도"></canvas><button class="orb" id="living-view" aria-label="룸 1 앞에서 거실 보기" title="룸 1 앞 · 거실" aria-pressed="false"></button><button class="orb" id="room4-view" aria-label="룸 4 앞에서 룸 4 보기" title="룸 4 앞 · 룸 4" aria-pressed="false"></button></nav><footer><nav aria-label="화면 이동"><button id="prev" aria-label="이전">←</button><button id="next" aria-label="다음">→</button></nav></footer><div id="msg"></div><script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
  * @license
  * Copyright 2010-2023 Three.js Authors
@@ -62,6 +62,7 @@ const viewpoints=[
   {id:'living-view',position:new T.Vector3(-2.82,eyeHeight,.06),target:new T.Vector3(-1.32,1.03,2.28),width:100},
   {id:'room4-view',position:new T.Vector3(2.15,1.85,.38),target:new T.Vector3(2.38,.72,-1.35),width:99},
 ];
+const minimap=document.getElementById('minimap');
 const mapCanvas=document.getElementById('plan');
 const map=mapCanvas.getContext('2d');
 const mapX=x=>300+38*x,mapY=z=>200+38*z;
@@ -520,7 +521,13 @@ function draw(final,finish=null){
   for(const [mesh,material] of previewMeshes)mesh.material=final?(finish?.get(material)??material):(previewMaterials.get(material)??clay);
   r.render(S,camera);
 }
-function frame(now){requestAnimationFrame(frame);phase=from+(step-from)*clamp((now-start)/transitionMs);resize();setCamera(now);updatePhoto();showRenderControls();if(phase===0){r.clear();return}let p=clamp(phase),rise=1-(1-clamp(phase-2))**3,wipe=selectedRender?sm(clamp((now-renderShownAt)/transitionMs)):0;if(p!==old){let n=p*seg.length;seg.forEach((s,i)=>{let a=s[0],b=s[1],k=clamp(n-i);coords.set([a[0],.012,a[1],a[0]+(b[0]-a[0])*k,.012,a[1]+(b[1]-a[1])*k],i*6)});geo.attributes.position.needsUpdate=true;geo.setDrawRange(0,2*Math.ceil(n));old=p}ink.visible=phase<2.995;walls.visible=rise>.0001;walls.scale.y=Math.max(.0001,rise);floor.visible=phase>2.001;
+function frame(now){requestAnimationFrame(frame);phase=from+(step-from)*clamp((now-start)/transitionMs);resize();setCamera(now);updatePhoto();showRenderControls();
+  const rise=1-(1-clamp(phase-2))**3;
+  const showModel=rise>.0001;
+  if(minimap.hidden===showModel)minimap.hidden=!showModel;
+  if(showModel&&minimap.style.opacity!==String(rise))minimap.style.opacity=String(rise);
+  if(phase===0){r.clear();return}
+  let p=clamp(phase),wipe=selectedRender?sm(clamp((now-renderShownAt)/transitionMs)):0;if(p!==old){let n=p*seg.length;seg.forEach((s,i)=>{let a=s[0],b=s[1],k=clamp(n-i);coords.set([a[0],.012,a[1],a[0]+(b[0]-a[0])*k,.012,a[1]+(b[1]-a[1])*k],i*6)});geo.attributes.position.needsUpdate=true;geo.setDrawRange(0,2*Math.ceil(n));old=p}ink.visible=phase<2.995;walls.visible=showModel;walls.scale.y=Math.max(.0001,rise);floor.visible=phase>2.001;
 if(wipe>0&&wipe<1){let w=Math.round(wipe*renderWidth);r.setScissorTest(true);r.setScissor(0,0,w,renderHeight);draw(true,selectedRender);r.setScissor(w,0,renderWidth-w,renderHeight);draw(!!previousRender,previousRender);r.setScissorTest(false)}else if(!walls.visible&&!floor.visible){S.overrideMaterial=null;r.render(S,camera)}else draw(!!active||wipe===1,selectedRender)}
 requestAnimationFrame(frame);
 </script></body></html>
