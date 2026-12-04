@@ -341,15 +341,25 @@ function ensureSeating(style){
 let selectionRequest=0;
 let selectedRender=null,previousRender=null,renderShownAt=0;
 let renderWidth=0,renderHeight=0;
+function markCurrentMood(){
+  const finish=selectedRender||(active?finishes.warm:null);
+  for(const button of renderButtons){
+    button.setAttribute('aria-pressed',String(finishes[button.dataset.render]===finish));
+  }
+}
 function clearRender(){
   selectionRequest++;
   selectedRender=previousRender=null;
-  for(const button of renderButtons)button.setAttribute('aria-pressed','false');
+  markCurrentMood();
 }
 for(const button of renderButtons){
   button.onclick=async()=>{
-    if(phase<3||active||flight)return;
+    if(renderControls.hidden)return;
     const finish=finishes[button.dataset.render];
+    if(active&&finish===(selectedRender||finishes.warm)){
+      selectionRequest++;
+      return;
+    }
     if(selectedRender===finish){clearRender();return}
     const request=++selectionRequest;
     try{await ensureSeating(button.dataset.render)}catch(error){
@@ -357,18 +367,19 @@ for(const button of renderButtons){
       console.error(error);
       return;
     }
-    if(request!==selectionRequest||active||flight||phase<3)return;
+    if(request!==selectionRequest||renderControls.hidden)return;
     document.getElementById('msg').textContent='';
     previousRender=selectedRender;
     selectedRender=finish;
     renderShownAt=performance.now();
-    for(const option of renderButtons)option.setAttribute('aria-pressed',String(option===button));
+    markCurrentMood();
   };
 }
 function showRenderControls(){
-  renderControls.hidden=step<3||phase<3||active!==null||flight!==null;
+  renderControls.hidden=step<3||phase<3||flight!==null;
 }
 function ui(){
+  markCurrentMood();
   prev.disabled=step===0;
   next.disabled=step===3;
   showRenderControls();
