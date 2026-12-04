@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1672" height="941" viewBox="0 0 1672 941">
+  <defs>
+    <filter id="edge" x="-5%" y="-5%" width="110%" height="110%">
+      <feGaussianBlur stdDeviation="2"/>
+    </filter>
+  </defs>
+  <!-- The three overview photographs share this fixed camera and exterior outline. -->
+  <path fill="white" stroke="white" stroke-width="6" stroke-linejoin="round" filter="url(#edge)"
+    d="M248 412 L582 123 L697 152 L720 132 L1036 210 L976 301 L1355 400
+       L1195 922 L769 759 L767 742 L294 562 Z"/>
+</svg>
