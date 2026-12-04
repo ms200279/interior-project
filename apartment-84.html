@@ -1,7 +1,6 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>84 / 공간의 단면</title><style>*{box-sizing:border-box}body{margin:0;background:#f5f3ee;color:#373b37;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body>canvas{display:block;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%)}#render-controls{position:fixed;top:3vh;left:3vw;max-width:calc(100vw - 6vw);gap:6px;flex-wrap:wrap}#render-controls button{padding:8px 12px}#render-controls button[aria-pressed=true]{background:#375b49;color:white;border-color:#375b49}@media(max-width:750px){#render-controls{max-width:calc(94vw - clamp(188px,23vw,320px) - 12px)}}#minimap{position:fixed;top:3vh;right:3vw;width:clamp(188px,23vw,320px);aspect-ratio:3/2;background:#faf9f4ad;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid #babbb1a8;border-radius:14px;box-shadow:0 4px 18px #292c2518}#plan{display:block;width:100%;height:100%}.orb{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:42px;height:42px;padding:0;border:0;background:transparent}.orb:hover{background:#516b5326}.orb::before{content:"";width:13px;height:13px;border:2px solid #fff;border-radius:50%;background:#375b49;box-shadow:0 0 0 1px #355145,0 2px 6px #18271d60}.orb[aria-pressed=true]::before{background:#a65a35;box-shadow:0 0 0 2px #a65a35}.orb:focus-visible{outline:2px solid #375b49;outline-offset:-3px}footer{position:fixed;right:4vw;bottom:4vh}button{pointer-events:auto;border:1px solid #babbb1;border-radius:24px;background:#faf9f4ed;color:#30352e;padding:10px 16px;cursor:pointer}button:hover{background:#e4e4d8}button:disabled{opacity:.35}nav{display:flex;gap:6px}[hidden]{display:none!important}#msg{position:fixed;top:40%;width:100%;text-align:center}
 #render-photos{position:fixed;inset:0;pointer-events:none}
-#render-photos img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#render-photos img.overview{object-fit:contain;background:#f5f3ee}
+#render-photos img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#f5f3ee}
 #render-photos img.reveal{animation:living-wipe 2s ease-in-out both}
 @keyframes living-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 </style><body><div id="render-photos"></div><nav id="render-controls" aria-label="실사 렌더 스타일" hidden><button type="button" data-render="warm" aria-pressed="false">따뜻한 우드</button><button type="button" data-render="modern" aria-pressed="false">차분한 모던</button><button type="button" data-render="blue" aria-pressed="false">블루 포인트</button></nav><nav id="minimap" aria-label="도면과 고정 시점"><canvas id="plan" width="600" height="400" role="img" aria-label="아파트 평면도"></canvas><button class="orb" id="living-view" aria-label="룸 1 앞에서 거실 보기" title="룸 1 앞 · 거실" aria-pressed="false"></button><button class="orb" id="room4-view" aria-label="룸 4 앞에서 룸 4 보기" title="룸 4 앞 · 룸 4" aria-pressed="false"></button></nav><footer><nav aria-label="화면 이동"><button id="prev" aria-label="이전">←</button><button id="next" aria-label="다음">→</button></nav></footer><div id="msg"></div><script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
@@ -418,8 +417,7 @@ function setCamera(now){
   if(active){
     camera.position.copy(active.position);
     camera.lookAt(active.target);
-    // Match the centered cover crop of the photograph throughout the wipe.
-    const aspect=Math.max(camera.aspect,1280/794);
+    const aspect=camera.aspect;
     const vertical=T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(active.width/2))/aspect));
     camera.fov=vertical;
   }else overview();
@@ -467,7 +465,8 @@ function updatePhoto(){
 }
 function resize(){
   const fitOverview=!active&&phase>=2&&flight===null;
-  const aspect=fitOverview?16/9:null;
+  // Fit the canvas inside the same bounds as the uncropped render image.
+  const aspect=active?1592/988:fitOverview?1672/941:null;
   const width=Math.max(1,Math.floor(aspect?Math.min(innerWidth,innerHeight*aspect):innerWidth));
   const height=Math.max(1,Math.floor(aspect?Math.min(innerHeight,innerWidth/aspect):innerHeight));
   if(width===renderWidth&&height===renderHeight)return;
