@@ -60,7 +60,8 @@ for(const [x,z,targetX,targetZ,power,reach] of [
   [.65,2.4,1.15,2.4,19,5],
   [-1.8,4.12,-1.8,4.42,10,3.5],
   [.0,-4.16,.0,-4.55,14,3.7],
-  [1.95,-1.5,2.35,-1.97,11,3.4]
+  [1.95,-1.45,1.95,-1.98,4,3.4],
+  [2.85,-1.45,2.85,-1.98,4,3.4]
 ]){
   const light=new T.SpotLight(0xffc48c,power,reach,Math.PI*.34,.85);
   light.position.set(x,2.55,z);
@@ -376,24 +377,30 @@ for(const button of renderButtons){
   button.onclick=async()=>{
     if(renderControls.hidden)return;
     const finish=finishes[button.dataset.render];
-    if(active&&finish===(selectedRender||finishes.warm)){
+    const night=finish===finishes.modern;
+    if((active||night)&&finish===(selectedRender||(active?finishes.warm:null))){
       selectionRequest++;
       return;
     }
     if(selectedRender===finish){clearRender();return}
     const request=++selectionRequest;
+    if(night)applyMood(finish);
     try{await ensureSeating(button.dataset.render)}catch(error){
+      if(night){console.warn(error);return}
       if(request===selectionRequest)document.getElementById('msg').textContent='가구 파일을 불러오지 못했습니다. 스타일을 다시 선택해 주세요.';
       console.error(error);
       return;
     }
     if(request!==selectionRequest||renderControls.hidden)return;
     document.getElementById('msg').textContent='';
-    previousRender=selectedRender;
-    selectedRender=finish;
-    renderShownAt=performance.now();
-    markCurrentMood();
+    if(!night)applyMood(finish);
   };
+}
+function applyMood(finish){
+  previousRender=selectedRender;
+  selectedRender=finish;
+  renderShownAt=performance.now();
+  markCurrentMood();
 }
 function showRenderControls(){
   renderControls.hidden=step<3||phase<3||flight!==null;
@@ -476,7 +483,7 @@ function updatePhoto(){
   const photo=new Image();
   photo.alt=viewTitles[view]+' · '+moodTitles[mood];
   photo.className=view;
-  photo.src='assets/renders/'+key+'.jpg';
+  photo.src='assets/renders/'+key+(mood==='modern'?'-night':'')+'.jpg';
   photo.decode().then(()=>{
     if(requestedPhoto!==key)return;
     const previous=photoLayer.lastElementChild;
