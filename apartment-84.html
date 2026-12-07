@@ -485,7 +485,8 @@ function updatePhoto(){
   const photo=new Image();
   photo.alt=viewTitles[view]+' · '+moodTitles[mood];
   photo.className=view;
-  photo.src='assets/renders/'+key+(mood==='modern'?'-night':'')+'.jpg'+(view==='overview'?'':'?v=2');
+  const revision=view==='living'?'?v=3':view==='room4'?'?v=2':'';
+  photo.src='assets/renders/'+key+(mood==='modern'?'-night':'')+'.jpg'+revision;
   photo.decode().then(()=>{
     if(requestedPhoto!==key)return;
     const previous=photoLayer.lastElementChild;
