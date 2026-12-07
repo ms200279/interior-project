@@ -565,7 +565,7 @@ function loadPlate(view,mood){
     image.alt=viewTitles[view]+' · '+(moodTitles[mood]||'모델링');
     const suffix=mood==='modern'?'-night':'';
     const extension=view==='overview'?'.png':'.jpg';
-    const revision='?v=10';
+    const revision='?v=11';
     image.src='assets/renders/'+key+suffix+extension+revision;
     plates.set(key,image.decode().then(()=>image).catch(error=>{
       plates.delete(key);

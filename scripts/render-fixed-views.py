@@ -59,7 +59,7 @@ if view == 'overview':
 def finish(name, rgb, roughness):
     material = bpy.data.materials.new(name)
     material.use_nodes = True
-    shader = material.node_tree.nodes.get('Principled BSDF')
+    shader = next(node for node in material.node_tree.nodes if node.type == 'BSDF_PRINCIPLED')
     shader.inputs['Base Color'].default_value = (*rgb, 1)
     shader.inputs['Roughness'].default_value = roughness
     return material
@@ -101,18 +101,42 @@ for slot, material, obj in slots:
     slot.material = material
 
 sofa = set(bpy.data.objects['거실 소파'].children_recursive)
+def recolored(source, name, dark, light):
+    material = bpy.data.materials[source].copy()
+    material.name = name
+    ramp = next(node.color_ramp for node in material.node_tree.nodes if node.type == 'VALTORGB')
+    ramp.elements[0].color = (*dark, 1)
+    ramp.elements[-1].color = (*light, 1)
+    return material
+
+
+def product_palette(body, pad):
+    body_ramp = next(node.color_ramp for node in body.node_tree.nodes if node.type == 'VALTORGB')
+    grain = recolored('세로결 오크', body.name + ' 세로결',
+                      body_ramp.elements[0].color[:3], body_ramp.elements[-1].color[:3])
+    for slot, original, obj in slots:
+        if obj.name.startswith('CAD ') or obj.name in ('wall tread', 'wall tread pad', 'perch', 'inset cushion'):
+            if original == bpy.data.materials['brushed honey oak']:
+                slot.material = body
+            elif original == bpy.data.materials['세로결 오크']:
+                slot.material = grain
+            elif original == bpy.data.materials['espresso woven suede']:
+                slot.material = pad
+
+
 blue = finish('블루 직물', (.018, .068, .185), .85)
 for slot, material, obj in slots:
     if obj in sofa and material and 'wood' not in material.name.lower():
         slot.material = blue
 if view in ('detail', 'window', 'room4'):
-    blue_pad = finish('딥 블루 패드', (.018, .055, .13), .86)
     cool_wall = finish('쿨 그레이 벽', (.54, .63, .69), .90)
     for slot, material, obj in slots:
-        if material == bpy.data.materials.get('espresso woven suede'):
-            slot.material = blue_pad
-        elif material == bpy.data.materials['따뜻한 회벽']:
+        if material == bpy.data.materials['따뜻한 회벽']:
             slot.material = cool_wall
+product_palette(
+    recolored('brushed honey oak', '라이트 그레이 애시', (.40, .43, .46), (.69, .72, .74)),
+    recolored('espresso woven suede', '코발트 블루 패드', (.016, .065, .24), (.047, .18, .49)),
+)
 render('blue')
 
 night_wall = finish('웜 차콜 벽', (.125, .113, .108), .91)
@@ -120,11 +144,13 @@ night_sofa = finish('차콜 소파', (.046, .042, .041), .74)
 for slot, material, obj in slots:
     if obj in sofa:
         slot.material = night_sofa
-    elif material == bpy.data.materials.get('espresso woven suede'):
-        slot.material = material
     elif material == bpy.data.materials['따뜻한 회벽']:
         slot.material = night_wall
-bg = scene.world.node_tree.nodes.get('Background')
+product_palette(
+    recolored('brushed honey oak', '짙은 고동색 월넛', (.048, .019, .012), (.14, .059, .033)),
+    recolored('espresso woven suede', '웜 토프 패드', (.18, .127, .096), (.32, .237, .18)),
+)
+bg = next(node for node in scene.world.node_tree.nodes if node.type == 'BACKGROUND')
 bg.inputs['Strength'].default_value = .012
 for obj in scene.objects:
     if obj.type == 'LIGHT':
