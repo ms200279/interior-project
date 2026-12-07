@@ -564,7 +564,7 @@ function updatePhoto(){
   const photo=new Image();
   photo.alt=viewTitles[view]+' · '+moodTitles[mood];
   photo.className=view;
-  const revision=view==='living'?'?v=4':view==='room4'?'?v=2':'';
+  const revision=key==='living-warm'?'?v=5':view==='living'?'?v=4':view==='room4'?'?v=2':'';
   photo.src='assets/renders/'+key+(mood==='modern'?'-night':'')+'.jpg'+revision;
   photo.decode().then(()=>{
     if(requestedPhoto!==key)return;
@@ -613,6 +613,21 @@ onkeydown=e=>{
 const previewMaterials=new Map([[wallCut,wallCut]]);
 const previewMeshes=[];
 for(const group of [walls,floor])group.traverse(o=>{if(o.isMesh)previewMeshes.push([o,o.material])});
+async function loadCatModules(){
+  const {GLTFLoader}=await import('./assets/three/GLTFLoader.js');
+  const {scene}=await new GLTFLoader().loadAsync('./assets/furniture/cat-living.glb');
+  // Blender's TV wall is the local origin. Align it to the surveyed wall.
+  scene.position.x=1.2151;
+  scene.rotation.y=-Math.PI/2;
+  scene.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    mesh.castShadow=mesh.receiveShadow=true;
+    mesh.material=clay;
+    previewMeshes.push([mesh,clay]);
+  });
+  furnishings.add(scene);
+}
+loadCatModules().catch(error=>console.warn('캣타워 모듈 로드 실패',error));
 function draw(final,finish=null){
   const currentSeat=final?seating.get(finish):null;
   const night=final&&finish===finishes.modern;
