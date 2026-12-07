@@ -564,7 +564,7 @@ function updatePhoto(){
   const photo=new Image();
   photo.alt=viewTitles[view]+' · '+moodTitles[mood];
   photo.className=view;
-  const revision=key==='living-warm'?'?v=6':view==='living'?'?v=4':view==='room4'?'?v=2':'';
+  const revision=key==='living-warm'?'?v=7':view==='living'?'?v=4':view==='room4'?'?v=2':'';
   photo.src='assets/renders/'+key+(mood==='modern'?'-night':'')+'.jpg'+revision;
   photo.decode().then(()=>{
     if(requestedPhoto!==key)return;
@@ -615,7 +615,7 @@ const previewMeshes=[];
 for(const group of [walls,floor])group.traverse(o=>{if(o.isMesh)previewMeshes.push([o,o.material])});
 async function loadCatModules(){
   const {GLTFLoader}=await import('./assets/three/GLTFLoader.js');
-  const {scene}=await new GLTFLoader().loadAsync('./assets/furniture/cat-living.glb');
+  const {scene}=await new GLTFLoader().loadAsync('./assets/furniture/cat-living.glb?v=2');
   // Blender's TV wall is the local origin. Align it to the surveyed wall.
   scene.position.x=1.2151;
   scene.rotation.y=-Math.PI/2;
