@@ -1,10 +1,9 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>84 / 공간의 단면</title><style>*{box-sizing:border-box}body{margin:0;background:#f5f3ee;color:#373b37;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body>canvas{display:block;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%)}#render-controls{position:fixed;top:3vh;left:3vw;max-width:calc(100vw - 6vw);gap:6px;flex-wrap:wrap}#render-controls button{padding:8px 12px}#render-controls button[aria-pressed=true]{background:#375b49;color:white;border-color:#375b49}@media(max-width:750px){#render-controls{max-width:calc(94vw - clamp(188px,23vw,320px) - 12px)}}#minimap{position:fixed;top:3vh;right:3vw;width:clamp(188px,23vw,320px);aspect-ratio:3/2;background:#faf9f4ad;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid #babbb1a8;border-radius:14px;box-shadow:0 4px 18px #292c2518}#plan{display:block;width:100%;height:100%}.orb{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:42px;height:42px;padding:0;border:0;background:transparent}.orb:hover{background:#516b5326}.orb::before{content:"";width:13px;height:13px;border:2px solid #fff;border-radius:50%;background:#375b49;box-shadow:0 0 0 1px #355145,0 2px 6px #18271d60}.orb[aria-pressed=true]::before{background:#a65a35;box-shadow:0 0 0 2px #a65a35}.orb:focus-visible{outline:2px solid #375b49;outline-offset:-3px}footer{position:fixed;right:4vw;bottom:4vh}button{pointer-events:auto;border:1px solid #babbb1;border-radius:24px;background:#faf9f4ed;color:#30352e;padding:10px 16px;cursor:pointer}button:hover{background:#e4e4d8}button:disabled{opacity:.35}nav{display:flex;gap:6px}[hidden]{display:none!important}#msg{position:fixed;top:40%;width:100%;text-align:center}
 #render-photos{position:fixed;inset:0;pointer-events:none}
-#render-photos img,#render-photos .overview-frame{position:absolute;inset:0;width:100%;height:100%}
+#render-photos img{position:absolute;inset:0;width:100%;height:100%}
 #render-photos img{object-fit:cover}
 #render-photos img.room4{object-position:center bottom}
-#render-photos .overview-frame{background:#f5f3ee}
-#render-photos img.overview{object-fit:contain;mask:url(assets/renders/overview-mask.svg) center/contain no-repeat}
+#render-photos img.overview{object-fit:contain;background:#f5f3ee}
 #render-photos .reveal{animation:living-wipe 2s ease-in-out both}
 @keyframes living-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 </style><body><div id="render-photos"></div><nav id="render-controls" aria-label="실사 렌더 스타일" hidden><button type="button" data-render="warm" aria-pressed="false">따뜻한 우드</button><button type="button" data-render="modern" aria-pressed="false">차분한 모던</button><button type="button" data-render="blue" aria-pressed="false">블루 포인트</button></nav><nav id="minimap" aria-label="도면과 고정 시점" hidden><canvas id="plan" width="600" height="400" role="img" aria-label="아파트 평면도"></canvas><button class="orb" id="living-view" aria-label="룸 1 앞에서 거실 보기" title="룸 1 앞 · 거실" aria-pressed="false"></button><button class="orb" id="room4-view" aria-label="룸 4 앞에서 룸 4 보기" title="룸 4 앞 · 룸 4" aria-pressed="false"></button></nav><footer><nav aria-label="화면 이동"><button id="prev" aria-label="이전">←</button><button id="next" aria-label="다음">→</button></nav></footer><div id="msg"></div><script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
@@ -239,6 +238,7 @@ const seatModels={
   blue:'SheenChair'
 };
 const seating=new Map(),loadingSeats=new Map();
+let claySofa=null;
 // Match each imported piece to the local envelope and orientation of its plan anchor.
 const halfTurn=Math.PI, quarterTurn=Math.PI/2;
 const kitCatalog={
@@ -427,6 +427,13 @@ async function loadSeating(style){
   interior.visible=false;
   furnishings.add(interior);
   windowEnvironment();
+  if(style==='warm'){
+    claySofa=new T.Group();
+    claySofa.add(scene.clone(true));
+    claySofa.position.copy(group.position);
+    claySofa.traverse(node=>{if(node.isMesh)node.material=clay});
+    furnishings.add(claySofa);
+  }
   seating.set(finishes[style],interior);
 }
 function ensureSeating(style){
@@ -442,7 +449,7 @@ let selectionRequest=0;
 let selectedRender=null,previousRender=null,renderShownAt=0;
 let renderWidth=0,renderHeight=0;
 function markCurrentMood(){
-  const finish=selectedRender||(active?finishes.warm:null);
+  const finish=selectedRender||(active===viewpoints[1]?finishes.warm:null);
   for(const button of renderButtons){
     button.setAttribute('aria-pressed',String(finishes[button.dataset.render]===finish));
   }
@@ -457,11 +464,15 @@ for(const button of renderButtons){
     if(renderControls.hidden)return;
     const finish=finishes[button.dataset.render];
     const night=finish===finishes.modern;
-    if((active||night)&&finish===(selectedRender||(active?finishes.warm:null))){
+    if(active!==viewpoints[1]){
+      selectionRequest++;
+      if(selectedRender===finish)clearRender();else applyMood(finish);
+      return;
+    }
+    if(finish===(selectedRender||finishes.warm)){
       selectionRequest++;
       return;
     }
-    if(selectedRender===finish){clearRender();return}
     const request=++selectionRequest;
     if(night)applyMood(finish);
     try{await ensureSeating(button.dataset.render)}catch(error){
@@ -497,6 +508,10 @@ function selectView(view){
   const now=performance.now();
   flight={start:now,position:camera.position.clone(),rotation:camera.quaternion.clone(),fov:camera.fov};
   active=view;
+  if(view===viewpoints[0]){
+    loadPlate('living','clay').catch(error=>console.warn(error));
+    ensureSeating('warm').catch(error=>console.warn(error));
+  }
   if(view&&step!==3){
     from=phase;
     step=3;
@@ -508,6 +523,7 @@ function go(n){
   if(active)selectView(null);
   const target=Math.max(0,Math.min(3,n));
   if(target===step)return;
+  if(target===3)ensureSeating('warm').catch(error=>console.warn(error));
   clearRender();
   from=phase;
   step=target;
@@ -517,7 +533,7 @@ function go(n){
 function overview(){
   const t=sm(clamp(phase-1)),k=Math.max(1,1.55/camera.aspect);
   camera.fov=36;
-  camera.position.set(7*t*k,(19-3*t)*k,(.001+15*t)*k);
+  camera.position.set(7*t*k,(19-3*t)*k,(.001*(1-t)+15*t)*k);
   camera.lookAt(0,.4*t,0);
 }
 // Both interior views use the same registered image dimensions.
@@ -551,47 +567,62 @@ const moodNames=new Map(Object.entries(finishes).map(([name,finish])=>[finish,na
 const viewTitles={overview:'아파트 전체',living:'거실',room4:'룸 4'};
 const moodTitles={warm:'따뜻한 우드',modern:'차분한 모던',blue:'블루 포인트'};
 let requestedPhoto=null;
+const plates=new Map();
+function loadPlate(view,mood){
+  const key=view+'-'+mood;
+  if(!plates.has(key)){
+    const image=new Image();
+    image.className=view;
+    image.alt=viewTitles[view]+' · '+(moodTitles[mood]||'모델링');
+    const suffix=mood==='modern'?'-night':'';
+    const extension=view==='overview'?'.png':'.jpg';
+    const revision=view==='room4'?'?v=2':'?v=8';
+    image.src='assets/renders/'+key+suffix+extension+revision;
+    plates.set(key,image.decode().then(()=>image).catch(error=>{
+      plates.delete(key);
+      throw error;
+    }));
+  }
+  return plates.get(key);
+}
+async function showPlate(view,mood,key){
+  const aligned=view!=='room4';
+  if(aligned&&!photoLayer.lastElementChild?.classList.contains(view)){
+    const base=await loadPlate(view,'clay');
+    if(key!==requestedPhoto)return;
+    base.classList.remove('reveal');
+    photoLayer.replaceChildren(base);
+  }
+  const plate=await loadPlate(view,mood);
+  if(key!==requestedPhoto)return;
+  const previous=photoLayer.lastElementChild;
+  if(previous===plate)return;
+  for(const layer of [...photoLayer.children]){
+    if(layer!==previous)layer.remove();
+  }
+  previous?.classList.remove('reveal');
+  plate.classList.add('reveal');
+  photoLayer.append(plate);
+}
 function updatePhoto(){
   const view=active?active.id.replace('-view',''):'overview';
-  const mood=moodNames.get(selectedRender)||'warm';
-  const key=phase===3&&!flight&&(active||selectedRender)?view+'-'+mood:null;
+  const mood=moodNames.get(selectedRender)||(view==='room4'?'warm':'clay');
+  const key=phase===3&&!flight?view+'-'+mood:null;
   if(key===requestedPhoto)return;
   requestedPhoto=key;
   if(!key){
     photoLayer.replaceChildren();
     return;
   }
-  const photo=new Image();
-  photo.alt=viewTitles[view]+' · '+moodTitles[mood];
-  photo.className=view;
-  const revision=key==='living-warm'?'?v=7':view==='living'?'?v=4':view==='room4'?'?v=2':'';
-  photo.src='assets/renders/'+key+(mood==='modern'?'-night':'')+'.jpg'+revision;
-  photo.decode().then(()=>{
-    if(requestedPhoto!==key)return;
-    const previous=photoLayer.lastElementChild;
-    photoLayer.replaceChildren();
-    if(previous){
-      previous.classList.remove('reveal');
-      photoLayer.append(previous);
-    }
-    let frame=photo;
-    if(view==='overview'){
-      frame=document.createElement('div');
-      frame.className='overview-frame';
-      frame.append(photo);
-    }
-    frame.classList.add('reveal');
-    photoLayer.append(frame);
-    frame.addEventListener('animationend',()=>previous?.remove(),{once:true});
-  }).catch(()=>{
-    if(requestedPhoto===key)photoLayer.replaceChildren();
+  showPlate(view,mood,key).catch(error=>{
+    if(key===requestedPhoto)console.warn('렌더 이미지 로드 실패',error);
   });
 }
 function resize(){
   const fitOverview=!active&&phase>=2&&flight===null;
   const aspect=fitOverview?16/9:null;
-  const width=Math.max(1,Math.floor(aspect?Math.min(innerWidth,innerHeight*aspect):innerWidth));
-  const height=Math.max(1,Math.floor(aspect?Math.min(innerHeight,innerWidth/aspect):innerHeight));
+  const width=Math.max(1,aspect?Math.min(innerWidth,innerHeight*aspect):innerWidth);
+  const height=Math.max(1,aspect?Math.min(innerHeight,innerWidth/aspect):innerHeight);
   if(width===renderWidth&&height===renderHeight)return;
   renderWidth=width;
   renderHeight=height;
@@ -610,7 +641,7 @@ onkeydown=e=>{
     go(step+(e.key==='ArrowRight'?1:-1));
   }
 };
-const previewMaterials=new Map([[wallCut,wallCut]]);
+const previewMaterials=new Map([[wallCut,wallCut],[glass,glass]]);
 const previewMeshes=[];
 for(const group of [walls,floor])group.traverse(o=>{if(o.isMesh)previewMeshes.push([o,o.material])});
 async function loadCatModules(){
@@ -629,7 +660,8 @@ async function loadCatModules(){
 }
 loadCatModules().catch(error=>console.warn('캣타워 모듈 로드 실패',error));
 function draw(final,finish=null){
-  const currentSeat=final?seating.get(finish):null;
+  const living=active===viewpoints[0];
+  const currentSeat=final&&!living?seating.get(finish):null;
   const night=final&&finish===finishes.modern;
   nightLights.visible=night;
   S.background=night&&active?nightSky:daytimeBackground;
@@ -638,12 +670,14 @@ function draw(final,finish=null){
   sky.color.setHex(night?0x8caad3:0xf1f5ff);
   sky.intensity=night ? .28 : currentSeat ? .68 : 1.5;
   ambient.intensity=night ? .06 : currentSeat ? .08 : .24;
-  sofa.visible=!currentSeat;
+  if(claySofa)claySofa.visible=!currentSeat;
+  sofa.visible=!currentSeat&&!claySofa;
   for(const anchor of kitAnchors)anchor.visible=!currentSeat;
   for(const group of seating.values())group.visible=group===currentSeat;
   fabric.visible=final;
-  for(const [mesh,material] of previewMeshes)mesh.material=final?(finish?.get(material)??material):(previewMaterials.get(material)??clay);
+  for(const [mesh,material] of previewMeshes)mesh.material=final&&!living?(finish?.get(material)??material):(previewMaterials.get(material)??clay);
   r.render(S,camera);
+  S.overrideMaterial=null;
 }
 function frame(now){requestAnimationFrame(frame);phase=from+(step-from)*clamp((now-start)/transitionMs);resize();setCamera(now);updatePhoto();showRenderControls();
   const rise=1-(1-clamp(phase-2))**3;
@@ -652,6 +686,6 @@ function frame(now){requestAnimationFrame(frame);phase=from+(step-from)*clamp((n
   if(showModel&&minimap.style.opacity!==String(rise))minimap.style.opacity=String(rise);
   if(phase===0){r.clear();return}
   let p=clamp(phase),wipe=selectedRender?sm(clamp((now-renderShownAt)/transitionMs)):0;if(p!==old){let n=p*seg.length;seg.forEach((s,i)=>{let a=s[0],b=s[1],k=clamp(n-i);coords.set([a[0],.012,a[1],a[0]+(b[0]-a[0])*k,.012,a[1]+(b[1]-a[1])*k],i*6)});geo.attributes.position.needsUpdate=true;geo.setDrawRange(0,2*Math.ceil(n));old=p}ink.visible=phase<2.995;walls.visible=showModel;walls.scale.y=Math.max(.0001,rise);floor.visible=phase>2.001;
-if(wipe>0&&wipe<1){let w=Math.round(wipe*renderWidth);r.setScissorTest(true);r.setScissor(0,0,w,renderHeight);draw(true,selectedRender);r.setScissor(w,0,renderWidth-w,renderHeight);draw(!!previousRender,previousRender);r.setScissorTest(false)}else if(!walls.visible&&!floor.visible){S.overrideMaterial=null;r.render(S,camera)}else draw(!!active||wipe===1,selectedRender)}
+if(!active&&phase===3&&!flight&&photoLayer.childElementCount){draw(false)}else if(wipe>0&&wipe<1){let w=Math.round(wipe*renderWidth);r.setScissorTest(true);r.setScissor(0,0,w,renderHeight);draw(true,selectedRender);r.setScissor(w,0,renderWidth-w,renderHeight);draw(!!previousRender,previousRender);r.setScissorTest(false)}else if(!walls.visible&&!floor.visible){S.overrideMaterial=null;r.render(S,camera)}else draw(!!active||wipe===1,selectedRender)}
 requestAnimationFrame(frame);
 </script></body></html>
