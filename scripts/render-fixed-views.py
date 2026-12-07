@@ -147,7 +147,7 @@ for slot, material, obj in slots:
     elif material == bpy.data.materials['따뜻한 회벽']:
         slot.material = night_wall
 product_palette(
-    recolored('brushed honey oak', '짙은 고동색 월넛', (.048, .019, .012), (.14, .059, .033)),
+    recolored('brushed honey oak', '차콜 브라운 월넛', (.012, .016, .019), (.044, .049, .056)),
     recolored('espresso woven suede', '웜 토프 패드', (.18, .127, .096), (.32, .237, .18)),
 )
 bg = next(node for node in scene.world.node_tree.nodes if node.type == 'BACKGROUND')
