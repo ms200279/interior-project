@@ -441,13 +441,13 @@ function overview(){
   camera.position.set(7*t*k,(19-3*t)*k,(.001+15*t)*k);
   camera.lookAt(0,.4*t,0);
 }
-// All three Room 4 plates are registered to this common camera frame.
-const room4PlateAspect=1600/992;
+// Both interior views use the same registered image dimensions.
+const interiorPlateAspect=1600/992;
 function setCamera(now){
   if(active){
     camera.position.copy(active.position);
     camera.lookAt(active.target);
-    const aspect=Math.max(camera.aspect,active===viewpoints[1]?room4PlateAspect:1280/794);
+    const aspect=Math.max(camera.aspect,interiorPlateAspect);
     const vertical=T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(active.width/2))/aspect));
     camera.fov=vertical;
   }else overview();
@@ -461,7 +461,7 @@ function setCamera(now){
   camera.updateProjectionMatrix();
   if(active===viewpoints[1]){
     // Match the bottom-aligned photo when a wide viewport trims its height.
-    const crop=Math.max(0,camera.aspect/room4PlateAspect-1);
+    const crop=Math.max(0,camera.aspect/interiorPlateAspect-1);
     const progress=flight?sm(clamp((now-flight.start)/transitionMs)):1;
     camera.projectionMatrix.elements[9]-=crop*progress;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
@@ -485,7 +485,7 @@ function updatePhoto(){
   const photo=new Image();
   photo.alt=viewTitles[view]+' · '+moodTitles[mood];
   photo.className=view;
-  photo.src='assets/renders/'+key+(mood==='modern'?'-night':'')+'.jpg'+(view==='room4'?'?v=2':'');
+  photo.src='assets/renders/'+key+(mood==='modern'?'-night':'')+'.jpg'+(view==='overview'?'':'?v=2');
   photo.decode().then(()=>{
     if(requestedPhoto!==key)return;
     const previous=photoLayer.lastElementChild;
