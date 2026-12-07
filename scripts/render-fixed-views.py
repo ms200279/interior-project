@@ -1,4 +1,4 @@
-"""blender -b models/wood-living.blend -P scripts/render-fixed-views.py -- living (or overview)"""
+"""blender -b models/wood-living.blend -P scripts/render-fixed-views.py -- <view> [mood]"""
 import math
 import sys
 from pathlib import Path
@@ -12,8 +12,8 @@ root = Path(bpy.data.filepath).resolve().parent.parent
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 view = args[0] if args else 'living'
 only = args[1] if len(args) > 1 else None
-if view not in ('overview', 'living'):
-    raise ValueError('Expected overview or living')
+if view not in ('overview', 'living', 'detail', 'window', 'room4'):
+    raise ValueError(f'Unknown camera: {view}')
 scene.camera = bpy.data.objects["거실 전체 · 기본 뷰"]
 scene.camera.data.sensor_fit = 'HORIZONTAL'
 scene.camera.data.angle = math.radians(100)
@@ -24,8 +24,25 @@ scene.render.use_border = False
 scene.render.film_transparent = False
 scene.render.image_settings.file_format = 'JPEG'
 scene.render.image_settings.quality = 96
-scene.cycles.samples = 24
+scene.cycles.samples = 12 if view == 'room4' else 24
 scene.cycles.use_denoising = True
+if view in ('window', 'room4'):
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.adaptive_min_samples = 6
+    scene.cycles.adaptive_threshold = .045
+
+# Blender coordinates are (browser z, browser x - 1.2151, browser y).
+if view in ('detail', 'window', 'room4'):
+    poses = {
+        'detail': ((1.93, -2.98, 1.10), (3.10, -.27, .40), 2 * math.atan(18 / 41)),
+        'window': ((4.15, -2.38, 1.35), (2.70, -.32, .47), math.radians(78)),
+        'room4': ((.38, 2.15 - 1.2151, 1.85), (-1.35, 2.38 - 1.2151, .72), math.radians(99)),
+    }
+    position, target, angle = poses[view]
+    camera = scene.camera
+    camera.location = position
+    camera.rotation_euler = (Vector(target) - Vector(position)).to_track_quat('-Z', 'Y').to_euler()
+    camera.data.angle = angle
 
 if view == 'overview':
     # The browser uses a 36-degree vertical lens on a fixed 16:9 canvas.
@@ -68,10 +85,16 @@ def render(mood):
     scene.render.filepath = str(root / 'assets/renders' / f'{view}-{mood}.{extension}')
     bpy.ops.render.render(write_still=True)
 
+if view == 'room4':
+    light = bpy.data.lights.new('룸4 간접광', 'AREA')
+    light.energy, light.shape, light.size = 75, 'DISK', 1.1
+    fixture = bpy.data.objects.new(light.name, light)
+    scene.collection.objects.link(fixture)
+    fixture.location = (-1.25, 1.16, 2.58)
 render('warm')
 clay = finish('모델 확인용 무채색', (.60, .59, .56), .85)
 for slot, material, obj in slots:
-    if material != bpy.data.materials['창 유리'] and not (view == 'overview' and obj.name == 'cut'):
+    if obj.name != 'CAD 26' and material != bpy.data.materials['창 유리'] and not (view == 'overview' and obj.name == 'cut'):
         slot.material = clay
 render('clay')
 for slot, material, obj in slots:
@@ -82,6 +105,14 @@ blue = finish('블루 직물', (.018, .068, .185), .85)
 for slot, material, obj in slots:
     if obj in sofa and material and 'wood' not in material.name.lower():
         slot.material = blue
+if view in ('detail', 'window', 'room4'):
+    blue_pad = finish('딥 블루 패드', (.018, .055, .13), .86)
+    cool_wall = finish('쿨 그레이 벽', (.54, .63, .69), .90)
+    for slot, material, obj in slots:
+        if material == bpy.data.materials.get('espresso woven suede'):
+            slot.material = blue_pad
+        elif material == bpy.data.materials['따뜻한 회벽']:
+            slot.material = cool_wall
 render('blue')
 
 night_wall = finish('웜 차콜 벽', (.125, .113, .108), .91)
@@ -89,6 +120,8 @@ night_sofa = finish('차콜 소파', (.046, .042, .041), .74)
 for slot, material, obj in slots:
     if obj in sofa:
         slot.material = night_sofa
+    elif material == bpy.data.materials.get('espresso woven suede'):
+        slot.material = material
     elif material == bpy.data.materials['따뜻한 회벽']:
         slot.material = night_wall
 bg = scene.world.node_tree.nodes.get('Background')
