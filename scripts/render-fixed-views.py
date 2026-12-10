@@ -184,13 +184,79 @@ render('blue')
 for slot, original, obj in slots:
     slot.material = original
 
-night_wall = finish('웜 차콜 벽', (.125, .113, .108), .91)
+def mineral_finish(name, dark, light, scale, roughness, slabs=False, vertical=False):
+    material = finish(name, dark, roughness)
+    nodes = material.node_tree.nodes
+    link = material.node_tree.links.new
+    shader = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+    position = nodes.new('ShaderNodeNewGeometry').outputs['Position']
+    mapping = nodes.new('ShaderNodeVectorMath')
+    mapping.operation = 'MULTIPLY'
+    mapping.inputs[1].default_value = scale
+    link(position, mapping.inputs[0])
+    cloud = nodes.new('ShaderNodeTexNoise')
+    cloud.inputs['Scale'].default_value = 1
+    cloud.inputs['Detail'].default_value = 5
+    cloud.inputs['Distortion'].default_value = .32
+    link(mapping.outputs[0], cloud.inputs['Vector'])
+    tint = nodes.new('ShaderNodeValToRGB')
+    for stop, value, rgb in zip(tint.color_ramp.elements, (.29, .71), (dark, light)):
+        stop.position = value
+        stop.color = (*rgb, 1)
+    link(cloud.outputs['Fac'], tint.inputs[0])
+    color = tint.outputs[0]
+    if slabs:
+        uv = position
+        if vertical:
+            rotate = nodes.new('ShaderNodeVectorRotate')
+            rotate.rotation_type = 'X_AXIS'
+            rotate.inputs['Angle'].default_value = math.pi / 2
+            link(position, rotate.inputs['Vector'])
+            uv = rotate.outputs[0]
+        brick = nodes.new('ShaderNodeTexBrick')
+        brick.offset = .5 if vertical else 0
+        for key, value in [('Scale', 1), ('Brick Width', 1.2), ('Row Height', .60),
+                           ('Mortar Size', .002), ('Mortar Smooth', .65),
+                           ('Mortar', (.012, .014, .016, 1))]:
+            brick.inputs[key].default_value = value
+        link(uv, brick.inputs['Vector'])
+        link(color, brick.inputs['Color1'])
+        link(color, brick.inputs['Color2'])
+        color = brick.outputs['Color']
+    link(color, shader.inputs['Base Color'])
+    grain = nodes.new('ShaderNodeTexNoise')
+    grain.inputs['Scale'].default_value = 195
+    link(position, grain.inputs['Vector'])
+    bump = nodes.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = .23
+    bump.inputs['Distance'].default_value = .0014
+    link(grain.outputs['Fac'], bump.inputs['Height'])
+    link(bump.outputs['Normal'], shader.inputs['Normal'])
+    return material
+
+
+night_wall = mineral_finish('흑연색 미장', (.045, .046, .049), (.147, .139, .132), (1.9, 1.9, 2.7), .88)
+stone = mineral_finish('무광 현무암 바닥', (.044, .047, .051), (.10, .105, .11), (2.8, 4.3, 2), .56, slabs=True)
+slate = mineral_finish('층리가 드러나는 흑슬레이트', (.024, .027, .031), (.13, .138, .145), (1.8, 2, 8), .48, slabs=True, vertical=True)
 night_sofa = finish('차콜 소파', (.046, .042, .041), .74)
+cabinet = finish('무광 흑연 도장', (.055, .054, .052), .67)
 for slot, material, obj in slots:
     if obj in sofa:
         slot.material = night_sofa
     elif material == bpy.data.materials['따뜻한 회벽']:
         slot.material = night_wall
+    elif material == bpy.data.materials['오크 마루']:
+        slot.material = stone
+    elif obj.name.startswith(('옷장', '싱크대', '아일랜드 식탁', '주방 측면 조리대')):
+        slot.material = cabinet
+
+wall = bpy.data.objects['wall']
+wall.data.materials.append(slate)
+for polygon in wall.data.polygons:
+    center = wall.matrix_world @ polygon.center
+    normal = wall.matrix_world.to_3x3().inverted().transposed() @ polygon.normal
+    if abs(center.y) < .005 and normal.y < -.99 and .8 < center.x < 4.46:
+        polygon.material_index = len(wall.data.materials) - 1
 product_palette(
     recolored('brushed honey oak', '차콜 브라운 월넛', (.012, .016, .019), (.044, .049, .056)),
     recolored('espresso woven suede', '웜 토프 패드', (.18, .127, .096), (.32, .237, .18)),
@@ -203,12 +269,16 @@ for obj in scene.objects:
             obj.data.energy = 0
         elif obj.data.type == 'AREA':
             obj.data.energy *= .84
-            obj.data.color = (1, .55, .28)
+            obj.data.color = (1, .83, .68)
+# A concealed linear wall washer casts grazing light along the slate face.
+wash = bpy.data.lights.new('거실 슬레이트 간접등', 'AREA')
+wash.shape, wash.size, wash.size_y = 'RECTANGLE', 3.38, .045
+wash.energy, wash.color = 110, (1, .77, .56)
+fixture = bpy.data.objects.new(wash.name, wash)
+scene.collection.objects.link(fixture)
+fixture.location = (2.68, -.12, 2.66)
+fixture.rotation_euler = Vector((0, .21, -1)).to_track_quat('-Z', 'Y').to_euler()
 if view == 'overview':
-    stone = tiled_floor('그레이지 석재 타일', .9, .6, ((.27, .26, .25), (.36, .35, .33)), (.17, .165, .16))
-    for slot, original, obj in slots:
-        if original == bpy.data.materials['오크 마루']:
-            slot.material = stone
     bg.inputs['Strength'].default_value = .14
     for anchor in ('룸 1 킹사이즈 침대', '룸 2 싱글 침대', '룸 3 싱글 침대', '식탁', '세면대', '벽걸이 TV'):
         obj = bpy.data.objects[anchor]
