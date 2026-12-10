@@ -566,7 +566,7 @@ function loadPlate(view,mood){
     const suffix=mood==='modern'?'-night':'';
     const extension=view==='overview'?'.png':'.jpg';
     const revised=(view==='overview'&&(mood==='modern'||mood==='blue'))||(view==='living'&&mood==='clay');
-    const revision=key==='living-blue'?'?v=19':(key==='living-warm'||key==='detail-warm')?'?v=18':mood==='modern'?'?v=17':revised?'?v=13':'?v=11';
+    const revision=key==='living-blue'?'?v=20':(key==='living-warm'||key==='detail-warm')?'?v=18':mood==='modern'?'?v=17':revised?'?v=13':'?v=11';
     image.src='assets/renders/'+key+suffix+extension+revision;
     plates.set(key,image.decode().then(()=>image).catch(error=>{
       plates.delete(key);

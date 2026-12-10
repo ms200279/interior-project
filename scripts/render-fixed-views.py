@@ -84,7 +84,13 @@ def render(mood):
     assert projection() == reference, 'A structural landmark moved'
     extension = 'png' if view == 'overview' else 'jpg'
     scene.render.filepath = str(root / 'assets/renders' / f'{view}-{mood}.{extension}')
-    bpy.ops.render.render(write_still=True)
+    samples = scene.cycles.samples
+    if view == 'living' and mood == 'blue':
+        scene.cycles.samples = 144
+    try:
+        bpy.ops.render.render(write_still=True)
+    finally:
+        scene.cycles.samples = samples
 
 if view == 'room4':
     light = bpy.data.lights.new('룸4 간접광', 'AREA')
@@ -210,6 +216,40 @@ def tiled_floor(name, width, height, colors, grout):
     return material
 
 
+def scanned_surface(material, surface, repeat, dark, light, relief, roughness):
+    # Poly Haven scans: R = tonal variation, G = roughness, B = height.
+    nodes = material.node_tree.nodes
+    link = material.node_tree.links.new
+    shader = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+    mapping = nodes.new('ShaderNodeVectorMath')
+    mapping.operation = 'SCALE'
+    mapping.inputs['Scale'].default_value = 1 / repeat
+    link(nodes.new('ShaderNodeNewGeometry').outputs['Position'], mapping.inputs[0])
+    tex = nodes.new('ShaderNodeTexImage')
+    tex.image = bpy.data.images.load(str(root / 'assets/materials' / (surface+'-surface.jpg')), check_existing=True)
+    tex.image.colorspace_settings.name = 'Non-Color'
+    tex.projection = 'BOX'
+    tex.projection_blend = .12
+    link(mapping.outputs[0],tex.inputs['Vector'])
+    channels = nodes.new('ShaderNodeSeparateColor')
+    link(tex.outputs['Color'], channels.inputs[0])
+    tint = nodes.new('ShaderNodeValToRGB')
+    for stop,rgb in zip(tint.color_ramp.elements,(dark,light)):
+        stop.color = (*rgb,1)
+    link(channels.outputs[0],tint.inputs[0])
+    link(tint.outputs[0],shader.inputs['Base Color'])
+    gloss = nodes.new('ShaderNodeMapRange')
+    gloss.inputs['To Min'].default_value, gloss.inputs['To Max'].default_value = roughness
+    link(channels.outputs[1], gloss.inputs['Value'])
+    link(gloss.outputs[0], shader.inputs['Roughness'])
+    bump = nodes.new('ShaderNodeBump')
+    bump.inputs['Distance'].default_value = relief
+    bump.inputs['Strength'].default_value = .5
+    link(channels.outputs[2],bump.inputs['Height'])
+    link(bump.outputs[0],shader.inputs['Normal'])
+    return shader
+
+
 blue = finish('블루 직물', (.018, .068, .185), .85)
 for slot, material, obj in slots:
     if obj in sofa and material and 'wood' not in material.name.lower():
@@ -240,6 +280,25 @@ if view in ('overview', 'living'):
 if view == 'living' and only in (None, 'blue'):
     coast = daylight_window_material('mediterranean-coast-day.jpg')
     curtain = finish('오프화이트 리넨', (.78, .75, .67), .89)
+    scanned_surface(cotto, 'cotto', 3.24, (.245,.136,.087), (.45,.273,.178), .004, (.51,.82))
+    scanned_surface(lime, 'plaster', 1.65, (.74,.73,.69), (.89,.88,.84), .0013, (.76,.96))
+    for material, dark, light in [
+        (blue,(.013,.049,.098),(.052,.155,.249)),
+        (curtain,(.60,.55,.45),(.88,.84,.73)),
+        (bpy.data.materials['코발트 블루 패드'],(.016,.047,.15),(.052,.15,.37))
+    ]:
+        shader = scanned_surface(material, 'linen', .42, dark, light, .0012, (.72,.94))
+        shader.inputs['Sheen Weight'].default_value = .32
+    # Thin clear panes admit daylight and preserve the camera-facing landscape.
+    nodes = coast.node_tree.nodes
+    link = coast.node_tree.links.new
+    output = next(n for n in nodes if n.type == 'OUTPUT_MATERIAL')
+    visible = output.inputs['Surface'].links[0].from_socket
+    mix = nodes.new('ShaderNodeMixShader')
+    link(nodes.new('ShaderNodeLightPath').outputs['Is Shadow Ray'], mix.inputs[0])
+    link(visible,mix.inputs[1])
+    link(nodes.new('ShaderNodeBsdfTransparent').outputs[0],mix.inputs[2])
+    link(mix.outputs[0],output.inputs['Surface'])
     for slot, original, obj in slots:
         if original == bpy.data.materials['창 유리']:
             slot.material = coast
