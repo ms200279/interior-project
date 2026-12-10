@@ -565,7 +565,8 @@ function loadPlate(view,mood){
     image.alt=viewTitles[view]+' · '+(moodTitles[mood]||'모델링');
     const suffix=mood==='modern'?'-night':'';
     const extension=view==='overview'?'.png':'.jpg';
-    const revision=mood==='modern'?'?v=12':'?v=11';
+    const revised=(view==='overview'&&(mood==='modern'||mood==='blue'))||(view==='living'&&mood==='clay');
+    const revision=revised?'?v=13':mood==='modern'?'?v=12':'?v=11';
     image.src='assets/renders/'+key+suffix+extension+revision;
     plates.set(key,image.decode().then(()=>image).catch(error=>{
       plates.delete(key);
@@ -630,6 +631,7 @@ onkeydown=e=>{
   }
 };
 const previewMaterials=new Map([[wallCut,wallCut],[glass,glass]]);
+const livingPreviewGlass=mat(0xd7dedf,.52);
 const previewMeshes=[];
 for(const group of [walls,floor])group.traverse(o=>{if(o.isMesh)previewMeshes.push([o,o.material])});
 async function loadCatModules(){
@@ -665,7 +667,7 @@ function draw(final,finish=null){
   for(const anchor of kitAnchors)anchor.visible=!currentSeat;
   for(const group of seating.values())group.visible=group===currentSeat;
   fabric.visible=final;
-  for(const [mesh,material] of previewMeshes)mesh.material=final&&!fixedView?(finish?.get(material)??material):(previewMaterials.get(material)??clay);
+  for(const [mesh,material] of previewMeshes)mesh.material=final&&!fixedView?(finish?.get(material)??material):(active?.id==='living-view'&&material===glass?livingPreviewGlass:(previewMaterials.get(material)??clay));
   r.render(S,camera);
   S.overrideMaterial=null;
 }

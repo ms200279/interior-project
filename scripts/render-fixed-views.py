@@ -93,8 +93,12 @@ if view == 'room4':
     fixture.location = (-1.25, 1.16, 2.58)
 render('warm')
 clay = finish('모델 확인용 무채색', (.60, .59, .56), .85)
+if view == 'living':
+    preview_glazing = finish('창 모델링 미리보기', (.69, .73, .74), .52)
 for slot, material, obj in slots:
-    if obj.name != 'CAD 26' and material != bpy.data.materials['창 유리'] and not (view == 'overview' and obj.name == 'cut'):
+    if view == 'living' and material == bpy.data.materials['창 유리']:
+        slot.material = preview_glazing
+    elif obj.name != 'CAD 26' and material != bpy.data.materials['창 유리'] and not (view == 'overview' and obj.name == 'cut'):
         slot.material = clay
 render('clay')
 for slot, material, obj in slots:
@@ -124,6 +128,31 @@ def product_palette(body, pad):
                 slot.material = pad
 
 
+def tiled_floor(name, width, height, colors, grout):
+    material = finish(name, colors[0], .76)
+    nodes = material.node_tree.nodes
+    link = material.node_tree.links.new
+    position = nodes.new('ShaderNodeNewGeometry').outputs['Position']
+    brick = nodes.new('ShaderNodeTexBrick')
+    brick.offset = 0
+    for key, value in [('Scale', 1), ('Brick Width', width), ('Row Height', height),
+                       ('Mortar Size', .0025), ('Color1', (*colors[0], 1)),
+                       ('Color2', (*colors[1], 1)), ('Mortar', (*grout, 1))]:
+        brick.inputs[key].default_value = value
+    link(position, brick.inputs['Vector'])
+    shader = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+    link(brick.outputs['Color'], shader.inputs['Base Color'])
+    grain = nodes.new('ShaderNodeTexNoise')
+    grain.inputs['Scale'].default_value = 125
+    link(position, grain.inputs['Vector'])
+    bump = nodes.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = .17
+    bump.inputs['Distance'].default_value = .001
+    link(grain.outputs['Fac'], bump.inputs['Height'])
+    link(bump.outputs['Normal'], shader.inputs['Normal'])
+    return material
+
+
 blue = finish('블루 직물', (.018, .068, .185), .85)
 for slot, material, obj in slots:
     if obj in sofa and material and 'wood' not in material.name.lower():
@@ -137,7 +166,23 @@ product_palette(
     recolored('brushed honey oak', '라이트 그레이 애시', (.40, .43, .46), (.69, .72, .74)),
     recolored('espresso woven suede', '코발트 블루 패드', (.016, .065, .24), (.047, .18, .49)),
 )
+if view == 'overview':
+    cotto = tiled_floor('테라코타 타일', .36, .36, ((.46, .19, .094), (.65, .33, .17)), (.68, .51, .36))
+    lime = finish('라임워시 화이트', (.88, .91, .87), .94)
+    aegean = finish('에게해 블루 도장', (.025, .16, .29), .67)
+    sage = finish('올리브 그린 도장', (.23, .34, .25), .74)
+    for slot, original, obj in slots:
+        if original == bpy.data.materials['오크 마루']:
+            slot.material = cotto
+        elif original == bpy.data.materials['따뜻한 회벽']:
+            slot.material = lime
+        elif obj.name.startswith(('옷장', '싱크대', '아일랜드 식탁', '식탁 의자', '주방 측면 조리대')):
+            slot.material = aegean
+        elif obj.name.startswith(('룸 1 킹사이즈 침대', '룸 2 싱글 침대', '룸 3 싱글 침대', '협탁')) and original == bpy.data.materials['brushed honey oak']:
+            slot.material = sage
 render('blue')
+for slot, original, obj in slots:
+    slot.material = original
 
 night_wall = finish('웜 차콜 벽', (.125, .113, .108), .91)
 night_sofa = finish('차콜 소파', (.046, .042, .041), .74)
@@ -160,12 +205,17 @@ for obj in scene.objects:
             obj.data.energy *= .84
             obj.data.color = (1, .55, .28)
 if view == 'overview':
-    for anchor in ('룸 1 킹사이즈 침대', '룸 2 싱글 침대', '룸 3 싱글 침대', '식탁', '세면대'):
+    stone = tiled_floor('그레이지 석재 타일', .9, .6, ((.27, .26, .25), (.36, .35, .33)), (.17, .165, .16))
+    for slot, original, obj in slots:
+        if original == bpy.data.materials['오크 마루']:
+            slot.material = stone
+    bg.inputs['Strength'].default_value = .14
+    for anchor in ('룸 1 킹사이즈 침대', '룸 2 싱글 침대', '룸 3 싱글 침대', '식탁', '세면대', '벽걸이 TV'):
         obj = bpy.data.objects[anchor]
         center = sum((obj.matrix_world @ Vector(c) for c in obj.bound_box), Vector()) / 8
         lamp = bpy.data.lights.new(anchor + ' 간접조명', 'AREA')
-        lamp.energy, lamp.shape, lamp.size = 32, 'DISK', 1.25
-        lamp.color = (1, .62, .37)
+        lamp.energy, lamp.shape, lamp.size = 135, 'DISK', 2.25
+        lamp.color = (1, .78, .59)
         fixture = bpy.data.objects.new(lamp.name, lamp)
         scene.collection.objects.link(fixture)
         fixture.location = (center.x, center.y, 2.60)
