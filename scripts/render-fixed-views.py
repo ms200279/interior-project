@@ -15,6 +15,7 @@ only = args[1] if len(args) > 1 else None
 if view not in ('overview', 'living', 'detail', 'window', 'room4'):
     raise ValueError(f'Unknown camera: {view}')
 scene.camera = bpy.data.objects["거실 전체 · 기본 뷰"]
+living_rotation = scene.camera.rotation_euler.to_quaternion()
 scene.camera.data.sensor_fit = 'HORIZONTAL'
 scene.camera.data.angle = math.radians(100)
 scene.render.resolution_x = 1600
@@ -91,7 +92,63 @@ if view == 'room4':
     fixture = bpy.data.objects.new(light.name, light)
     scene.collection.objects.link(fixture)
     fixture.location = (-1.25, 1.16, 2.58)
+def wood_window_material():
+    glass = bpy.data.materials['창 유리'].copy()
+    nodes = glass.node_tree.nodes
+    link = glass.node_tree.links.new
+    output = next(n for n in nodes if n.type == 'OUTPUT_MATERIAL')
+    original = output.inputs['Surface'].links[0].from_socket
+    ray = nodes.new('ShaderNodeNewGeometry').outputs['Incoming']
+
+    def component(axis):
+        dot = nodes.new('ShaderNodeVectorMath')
+        dot.operation = 'DOT_PRODUCT'
+        dot.inputs[1].default_value = living_rotation @ Vector(axis)
+        link(ray, dot.inputs[0])
+        return dot.outputs['Value']
+
+    # Anchor the landscape to the living camera's viewing directions so it
+    # stays in place as the observer moves to another fixed interior camera.
+    depth = component((0, 0, -1))
+    uv = nodes.new('ShaderNodeCombineXYZ')
+    for i, (axis, coverage, offset) in enumerate([
+        ((1, 0, 0), 2.95, -1.31), ((0, 1, 0), 2.74, -1.10)
+    ]):
+        divide = nodes.new('ShaderNodeMath')
+        divide.operation = 'DIVIDE'
+        link(component(axis), divide.inputs[0])
+        link(depth, divide.inputs[1])
+        fit = nodes.new('ShaderNodeMath')
+        fit.operation = 'MULTIPLY_ADD'
+        link(divide.outputs[0], fit.inputs[0])
+        aspect = 1600 / 992 if i else 1
+        fit.inputs[1].default_value = coverage * aspect / (2 * math.tan(math.radians(50)))
+        fit.inputs[2].default_value = coverage * .5 + offset
+        link(fit.outputs[0], uv.inputs[i])
+    image = nodes.new('ShaderNodeTexImage')
+    image.image = bpy.data.images.load(str(root / 'assets/environments/wood-hills-day.jpg'))
+    image.extension = 'EXTEND'
+    link(uv.outputs[0], image.inputs['Vector'])
+    outside = nodes.new('ShaderNodeEmission')
+    outside.inputs['Strength'].default_value = 1.35
+    link(image.outputs['Color'], outside.inputs['Color'])
+    mix = nodes.new('ShaderNodeMixShader')
+    link(nodes.new('ShaderNodeLightPath').outputs['Is Camera Ray'], mix.inputs[0])
+    link(original, mix.inputs[1])
+    link(outside.outputs[0], mix.inputs[2])
+    link(mix.outputs[0], output.inputs['Surface'])
+    return glass
+
+
+if view != 'overview' and only in (None, 'warm'):
+    daylight_glass = wood_window_material()
+    for slot, material, obj in slots:
+        if material == bpy.data.materials['창 유리']:
+            slot.material = daylight_glass
 render('warm')
+for slot, material, obj in slots:
+    if material == bpy.data.materials['창 유리']:
+        slot.material = material
 clay = finish('모델 확인용 무채색', (.60, .59, .56), .85)
 if view == 'living':
     preview_glazing = finish('창 모델링 미리보기', (.69, .73, .74), .52)
