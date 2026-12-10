@@ -1,4 +1,4 @@
-"""blender -b models/wood-living.blend -P scripts/render-fixed-views.py -- <view> [mood]"""
+"""blender -b <layout.blend> -P scripts/render-fixed-views.py -- <view> [mood] [--high-res]"""
 import math
 import sys
 from pathlib import Path
@@ -84,8 +84,17 @@ def render(mood):
     assert projection() == reference, 'A structural landmark moved'
     extension = 'png' if view == 'overview' else 'jpg'
     scene.render.filepath = str(root / 'assets/renders' / f'{view}-{mood}.{extension}')
+    if '--high-res' in args:
+        destination = root / 'outputs/renders'
+        destination.mkdir(parents=True, exist_ok=True)
+        scene.render.filepath = str(destination / f'{mood}-{view}-high-res.{extension}')
+        scene.render.resolution_percentage = 150
+        scene.render.image_settings.quality = 98
+        scene.cycles.use_adaptive_sampling = True
+        scene.cycles.adaptive_min_samples = 24
+        scene.cycles.adaptive_threshold = .018
     samples = scene.cycles.samples
-    if view == 'living' and mood == 'blue':
+    if mood == 'blue':
         scene.cycles.samples = 144
     try:
         bpy.ops.render.render(write_still=True)
@@ -254,16 +263,11 @@ blue = finish('블루 직물', (.018, .068, .185), .85)
 for slot, material, obj in slots:
     if obj in sofa and material and 'wood' not in material.name.lower():
         slot.material = blue
-if view in ('detail', 'window', 'room4'):
-    cool_wall = finish('쿨 그레이 벽', (.54, .63, .69), .90)
-    for slot, material, obj in slots:
-        if material == bpy.data.materials['따뜻한 회벽']:
-            slot.material = cool_wall
 product_palette(
     recolored('brushed honey oak', '라이트 그레이 애시', (.40, .43, .46), (.69, .72, .74)),
     recolored('espresso woven suede', '코발트 블루 패드', (.016, .065, .24), (.047, .18, .49)),
 )
-if view in ('overview', 'living'):
+if only in (None, 'blue'):
     cotto = tiled_floor('테라코타 타일', .36, .36, ((.46, .19, .094), (.65, .33, .17)), (.68, .51, .36))
     lime = finish('라임워시 화이트', (.88, .91, .87), .94)
     aegean = finish('에게해 블루 도장', (.025, .16, .29), .67)
@@ -277,7 +281,6 @@ if view in ('overview', 'living'):
             slot.material = aegean
         elif obj.name.startswith(('룸 1 킹사이즈 침대', '룸 2 싱글 침대', '룸 3 싱글 침대', '협탁')) and original == bpy.data.materials['brushed honey oak']:
             slot.material = sage
-if view == 'living' and only in (None, 'blue'):
     coast = daylight_window_material('mediterranean-coast-day.jpg')
     curtain = finish('오프화이트 리넨', (.78, .75, .67), .89)
     scanned_surface(cotto, 'cotto', 3.24, (.245,.136,.087), (.45,.273,.178), .004, (.51,.82))
@@ -300,7 +303,7 @@ if view == 'living' and only in (None, 'blue'):
     link(nodes.new('ShaderNodeBsdfTransparent').outputs[0],mix.inputs[2])
     link(mix.outputs[0],output.inputs['Surface'])
     for slot, original, obj in slots:
-        if original == bpy.data.materials['창 유리']:
+        if view != 'overview' and original == bpy.data.materials['창 유리']:
             slot.material = coast
         elif obj.name.startswith('curtain'):
             slot.material = curtain
