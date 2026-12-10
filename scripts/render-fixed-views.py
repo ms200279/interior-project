@@ -92,7 +92,7 @@ if view == 'room4':
     fixture = bpy.data.objects.new(light.name, light)
     scene.collection.objects.link(fixture)
     fixture.location = (-1.25, 1.16, 2.58)
-def wood_window_material():
+def daylight_window_material(filename):
     glass = bpy.data.materials['창 유리'].copy()
     nodes = glass.node_tree.nodes
     link = glass.node_tree.links.new
@@ -126,7 +126,7 @@ def wood_window_material():
         fit.inputs[2].default_value = coverage * .5 + offset
         link(fit.outputs[0], uv.inputs[i])
     image = nodes.new('ShaderNodeTexImage')
-    image.image = bpy.data.images.load(str(root / 'assets/environments/wood-hills-day.jpg'))
+    image.image = bpy.data.images.load(str(root / 'assets/environments' / filename))
     image.extension = 'EXTEND'
     link(uv.outputs[0], image.inputs['Vector'])
     outside = nodes.new('ShaderNodeEmission')
@@ -141,7 +141,7 @@ def wood_window_material():
 
 
 if view != 'overview' and only in (None, 'warm'):
-    daylight_glass = wood_window_material()
+    daylight_glass = daylight_window_material('wood-hills-day.jpg')
     for slot, material, obj in slots:
         if material == bpy.data.materials['창 유리']:
             slot.material = daylight_glass
@@ -223,7 +223,7 @@ product_palette(
     recolored('brushed honey oak', '라이트 그레이 애시', (.40, .43, .46), (.69, .72, .74)),
     recolored('espresso woven suede', '코발트 블루 패드', (.016, .065, .24), (.047, .18, .49)),
 )
-if view == 'overview':
+if view in ('overview', 'living'):
     cotto = tiled_floor('테라코타 타일', .36, .36, ((.46, .19, .094), (.65, .33, .17)), (.68, .51, .36))
     lime = finish('라임워시 화이트', (.88, .91, .87), .94)
     aegean = finish('에게해 블루 도장', (.025, .16, .29), .67)
@@ -237,6 +237,14 @@ if view == 'overview':
             slot.material = aegean
         elif obj.name.startswith(('룸 1 킹사이즈 침대', '룸 2 싱글 침대', '룸 3 싱글 침대', '협탁')) and original == bpy.data.materials['brushed honey oak']:
             slot.material = sage
+if view == 'living' and only in (None, 'blue'):
+    coast = daylight_window_material('mediterranean-coast-day.jpg')
+    curtain = finish('오프화이트 리넨', (.78, .75, .67), .89)
+    for slot, original, obj in slots:
+        if original == bpy.data.materials['창 유리']:
+            slot.material = coast
+        elif obj.name.startswith('curtain'):
+            slot.material = curtain
 render('blue')
 for slot, original, obj in slots:
     slot.material = original
