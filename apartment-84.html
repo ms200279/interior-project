@@ -155,7 +155,34 @@ nightLights.visible=false;
 S.add(nightLights);
 const daytimeBackground=S.background,nightSky=new T.Color(0x182436);
 const seg=paths.slice();for(const [x,z,w] of [[-.94745,4.55,3.4581],[2.93185,4.75,2.0831],[5.66815,4.75,2.0831],[.00515,-4.75,1.1329],[4.28555,-2.0858,1.0985]])for(let off of [-.028,.028])seg.push([[x-w/2,z+off],[x+w/2,z+off]]);
-let coords=new Float32Array(seg.length*6),geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(coords,3));let ink=new T.LineSegments(geo,new T.LineBasicMaterial({color:0x484b45}));ink.frustumCulled=false;S.add(ink);
+const geo=new T.BufferGeometry();
+const planPositions=new T.BufferAttribute(new Float32Array(seg.length*6),3);
+seg.forEach(([a,b],i)=>{
+  planPositions.setXYZ(i*2,a[0],.012,a[1]);
+  planPositions.setXYZ(i*2+1,b[0],.012,b[1]);
+});
+geo.setAttribute('position',planPositions);
+const ink=new T.LineSegments(geo,new T.LineBasicMaterial({color:0x484b45}));
+ink.frustumCulled=false;
+S.add(ink);
+// Only the segment at the moving end of the line is ever incomplete.
+let planProgress=-1;
+function drawPlanTo(progress){
+  if(progress===planProgress)return;
+  const previous=Math.floor(planProgress*seg.length);
+  const n=progress*seg.length,index=Math.floor(n);
+  if(previous!==index&&seg[previous]){
+    const end=seg[previous][1];
+    planPositions.setXYZ(previous*2+1,end[0],.012,end[1]);
+  }
+  if(index<seg.length){
+    const [a,b]=seg[index],k=n-index;
+    planPositions.setXYZ(index*2+1,a[0]+(b[0]-a[0])*k,.012,a[1]+(b[1]-a[1])*k);
+  }
+  planPositions.needsUpdate=true;
+  geo.setDrawRange(0,2*Math.ceil(n));
+  planProgress=progress;
+}
 const transitionMs=2000,eyeHeight=1.5;
 const clamp=x=>Math.min(1,Math.max(0,x)),sm=x=>x*x*(3-2*x);
 const viewpoints=[
@@ -191,7 +218,7 @@ for(const view of viewpoints){
   }
   view.button.onclick=()=>selectView(active===view?null:view);
 }
-let step=0,phase=0,from=0,start=0,active=null,flight=null,old=-1;
+let step=0,phase=0,from=0,start=0,active=null,flight=null;
 const prev=document.getElementById('prev'),next=document.getElementById('next');
 const renderControls=document.getElementById('render-controls');
 const renderButtons=Array.from(renderControls.querySelectorAll('button'));
@@ -396,9 +423,36 @@ async function fittedPiece(anchor,style,loader){
   frame.add(fit,contactShade(target));
   return frame;
 }
+async function loadFurniture(filename){
+  const {GLTFLoader}=await import('./assets/three/GLTFLoader.js');
+  return new GLTFLoader().loadAsync('assets/furniture/'+filename);
+}
+function fitSeat(scene,width){
+  scene.rotation.y=Math.PI/2;
+  scene.updateMatrixWorld(true);
+  const bounds=new T.Box3().setFromObject(scene);
+  const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+  const scale=Math.min(width/size.z,.91/size.x);
+  scene.scale.multiplyScalar(scale);
+  scene.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+}
+async function loadSofaPreview(){
+  const {scene}=await loadFurniture('sofa-preview.glb');
+  fitSeat(scene,2.27);
+  scene.traverse(node=>{
+    if(!node.isMesh)return;
+    node.material=clay;
+    node.castShadow=node.receiveShadow=true;
+  });
+  claySofa=new T.Group();
+  claySofa.position.copy(sofa.position);
+  claySofa.add(scene);
+  furnishings.add(claySofa);
+}
 async function loadSeating(style){
   const {GLTFLoader}=await import('./assets/three/GLTFLoader.js');
-  const {scene}=await new GLTFLoader().loadAsync(`assets/furniture/${seatModels[style]}.glb`);
+  const loader=new GLTFLoader();
+  const {scene}=await loader.loadAsync(`assets/furniture/${seatModels[style]}.glb`);
   const lights=[];
   scene.traverse(node=>{
     if(node.isLight||node.isCamera)lights.push(node);
@@ -415,14 +469,7 @@ async function loadSeating(style){
     }
   });
   for(const light of lights)light.removeFromParent();
-  scene.rotation.y=Math.PI/2;
-  scene.updateMatrixWorld(true);
-  const bounds=new T.Box3().setFromObject(scene);
-  const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
-  const width=style==='blue'?.97:2.27;
-  const scale=Math.min(width/size.z,.91/size.x);
-  scene.scale.multiplyScalar(scale);
-  scene.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+  fitSeat(scene,style==='blue'?.97:2.27);
   const group=new T.Group();
   group.add(scene);
   if(style==='blue'){
@@ -432,21 +479,19 @@ async function loadSeating(style){
   }
   group.add(contactShade(new T.Box3().setFromObject(group,true)));
   group.position.copy(sofa.position);
-  const loader=new GLTFLoader();
-  const pieces=await Promise.all(kitAnchors.map(anchor=>fittedPiece(anchor,style,loader)));
+  // Leave room for view images while loading the detailed furniture kit.
+  const pieces=[],batchSize=4;
+  for(let i=0;i<kitAnchors.length;i+=batchSize){
+    const batch=kitAnchors.slice(i,i+batchSize);
+    pieces.push(...await Promise.all(batch.map(anchor=>fittedPiece(anchor,style,loader))));
+  }
   const interior=new T.Group();
   interior.add(group,...pieces);
   interior.visible=false;
   furnishings.add(interior);
   windowEnvironment();
-  if(style==='warm'){
-    claySofa=new T.Group();
-    claySofa.add(scene.clone(true));
-    claySofa.position.copy(group.position);
-    claySofa.traverse(node=>{if(node.isMesh)node.material=clay});
-    furnishings.add(claySofa);
-  }
   seating.set(finishes[style],interior);
+  modelChanged();
 }
 function ensureSeating(style){
   if(!loadingSeats.has(style)){
@@ -468,6 +513,7 @@ function markCurrentMood(){
 function clearRender(){
   selectedRender=previousRender=null;
   markCurrentMood();
+  requestFrame();
 }
 for(const button of renderButtons){
   button.onclick=()=>{
@@ -481,9 +527,11 @@ function applyMood(finish){
   selectedRender=finish;
   renderShownAt=performance.now();
   markCurrentMood();
+  requestFrame();
 }
 function showRenderControls(){
-  renderControls.hidden=step<3||phase<3||flight!==null;
+  const hidden=step<3||phase<3||flight!==null;
+  if(renderControls.hidden!==hidden)renderControls.hidden=hidden;
 }
 function ui(){
   markCurrentMood();
@@ -497,27 +545,30 @@ function selectView(view){
   const now=performance.now();
   flight={start:now,position:camera.position.clone(),rotation:camera.quaternion.clone(),fov:camera.fov};
   active=view;
-  if(view){
-    loadPlate(view.id.replace('-view',''),'clay').catch(error=>console.warn(error));
-    ensureSeating('warm').catch(error=>console.warn(error));
-  }
   if(view&&step!==3){
     from=phase;
     step=3;
     start=now;
   }
+  if(step===3)prepareView();
   ui();
+  requestFrame();
 }
 function go(n){
-  if(active)selectView(null);
   const target=Math.max(0,Math.min(3,n));
-  if(target===step)return;
-  if(target===3)ensureSeating('warm').catch(error=>console.warn(error));
+  if(target===step){
+    if(active)selectView(null);
+    return;
+  }
   clearRender();
   from=phase;
   step=target;
   start=performance.now();
-  ui();
+  if(step>=2)prepareModels();
+  if(step===3)prepareView();
+  if(active)selectView(null);
+  else ui();
+  requestFrame();
 }
 function overview(){
   const t=sm(clamp(phase-1)),k=Math.max(1,1.55/camera.aspect);
@@ -557,10 +608,26 @@ const viewTitles={overview:'아파트 전체',living:'거실',room4:'룸 4',deta
 const moodTitles={warm:'따뜻한 우드',modern:'차분한 모던',blue:'블루 포인트'};
 let requestedPhoto=null;
 const plates=new Map();
+// Keep one view's clay and three finishes hot. Visible images stay in the DOM
+// until the wipe completes, even if a new view displaces them from the cache.
+const plateLimit=4;
+function prepareView(){
+  const view=active?active.id.replace('-view',''):'overview';
+  loadPlate(view,'clay').catch(error=>console.warn(error));
+  if(selectedRender){
+    const mood=moodNames.get(selectedRender);
+    loadPlate(view,mood).catch(error=>console.warn(error));
+    if(!active&&mood==='warm')ensureSeating(mood).catch(error=>console.warn(error));
+  }
+}
 function loadPlate(view,mood){
   const key=view+'-'+mood;
-  if(!plates.has(key)){
+  let pending=plates.get(key);
+  if(pending){
+    plates.delete(key);
+  }else{
     const image=new Image();
+    image.decoding='async';
     image.className=view;
     image.alt=viewTitles[view]+' · '+(moodTitles[mood]||'모델링');
     const suffix=mood==='modern'?'-night':'';
@@ -568,27 +635,39 @@ function loadPlate(view,mood){
     const revised=(view==='overview'&&(mood==='modern'||mood==='blue'))||(view==='living'&&mood==='clay');
     const revision=mood==='blue'?'?v=21':(key==='living-warm'||key==='detail-warm')?'?v=18':mood==='modern'?'?v=17':revised?'?v=13':'?v=11';
     image.src='assets/renders/'+key+suffix+extension+revision;
-    plates.set(key,image.decode().then(()=>image).catch(error=>{
-      plates.delete(key);
+    pending=image.decode().then(()=>image).catch(error=>{
+      if(plates.get(key)===pending)plates.delete(key);
       throw error;
-    }));
+    });
   }
-  return plates.get(key);
+  plates.set(key,pending);
+  if(plates.size>plateLimit)plates.delete(plates.keys().next().value);
+  return pending;
 }
+photoLayer.addEventListener('animationend',event=>{
+  const current=photoLayer.lastElementChild;
+  if(event.target!==current||event.animationName!=='living-wipe')return;
+  current.previousElementSibling?.remove();
+  current.classList.remove('reveal');
+});
 async function showPlate(view,mood,key){
   if(!photoLayer.lastElementChild?.classList.contains(view)){
-    const base=await loadPlate(view,'clay');
+    const base=await loadPlate(view,'clay').catch(error=>{
+      if(mood==='clay')throw error;
+      return null;
+    });
     if(key!==requestedPhoto)return;
-    base.classList.remove('reveal');
-    photoLayer.replaceChildren(base);
+    if(base){
+      base.classList.remove('reveal');
+      photoLayer.replaceChildren(base);
+      if(mood==='clay')return;
+    }
   }
   const plate=await loadPlate(view,mood);
   if(key!==requestedPhoto)return;
   const previous=photoLayer.lastElementChild;
   if(previous===plate)return;
-  for(const layer of [...photoLayer.children]){
-    if(layer!==previous)layer.remove();
-  }
+  previous?.previousElementSibling?.remove();
   previous?.classList.remove('reveal');
   plate.classList.add('reveal');
   photoLayer.append(plate);
@@ -604,7 +683,12 @@ function updatePhoto(){
     return;
   }
   showPlate(view,mood,key).catch(error=>{
-    if(key===requestedPhoto)console.warn('렌더 이미지 로드 실패',error);
+    if(key!==requestedPhoto)return;
+    console.warn('렌더 이미지 로드 실패',error);
+    // Let the 3D scene take over instead of retaining the previous finish.
+    photoLayer.replaceChildren();
+    if(!active&&mood!=='clay')ensureSeating(mood).catch(error=>console.warn(error));
+    requestFrame();
   });
 }
 function resize(){
@@ -619,7 +703,8 @@ function resize(){
   camera.aspect=width/height;
   camera.updateProjectionMatrix();
 }
-onresize=resize;resize();overview();ui();
+onresize=requestFrame;
+resize();overview();ui();
 prev.onclick=()=>go(step-1);
 next.onclick=()=>go(step+1);
 onkeydown=e=>{
@@ -634,9 +719,20 @@ const previewMaterials=new Map([[wallCut,wallCut],[glass,glass]]);
 const livingPreviewGlass=mat(0xd7dedf,.52);
 const previewMeshes=[];
 for(const group of [walls,floor])group.traverse(o=>{if(o.isMesh)previewMeshes.push([o,o.material])});
+// During the rise and camera flights, the solid boxes all use the same clay.
+// Their transforms are local to the wall group, so the rise scales them together.
+const boxes=previewMeshes.map(([mesh])=>mesh).filter(mesh=>
+  mesh.geometry===unit&&mesh.material!==glass&&mesh.parent!==sofa
+);
+walls.updateMatrixWorld(true);
+const clayBoxes=new T.InstancedMesh(unit,clay,boxes.length);
+boxes.forEach((mesh,index)=>clayBoxes.setMatrixAt(index,mesh.matrixWorld));
+clayBoxes.castShadow=clayBoxes.receiveShadow=true;
+clayBoxes.visible=false;
+walls.add(clayBoxes);
+
 async function loadCatModules(){
-  const {GLTFLoader}=await import('./assets/three/GLTFLoader.js');
-  const {scene}=await new GLTFLoader().loadAsync('./assets/furniture/cat-living.glb?v=3');
+  const {scene}=await loadFurniture('cat-living.glb?v=3');
   // Blender's TV wall is the local origin. Align it to the surveyed wall.
   scene.position.x=1.2151;
   scene.rotation.y=-Math.PI/2;
@@ -650,11 +746,39 @@ async function loadCatModules(){
   });
   furnishings.add(scene);
 }
-loadCatModules().catch(error=>console.warn('캣타워 모듈 로드 실패',error));
-function draw(final,finish=null){
+const startedModels=new Set();
+function prepareModels(){
+  for(const load of [loadSofaPreview,loadCatModules]){
+    if(startedModels.has(load))continue;
+    startedModels.add(load);
+    load().then(modelChanged).catch(error=>{
+      startedModels.delete(load);
+      console.warn('모델 로드 실패',error);
+    });
+  }
+}
+function modelChanged(){
+  appearance=null;
+  r.shadowMap.needsUpdate=true;
+  requestFrame();
+}
+// The sun and its shadow camera are stationary during camera flights.
+r.shadowMap.autoUpdate=false;
+let shadowSeat=null,appearance=null;
+function applyAppearance(final,finish){
   const fixedView=active!==null;
+  const useClay=!final||fixedView;
+  if(clayBoxes.visible!==useClay){
+    clayBoxes.visible=useClay;
+    for(const mesh of boxes)mesh.visible=!useClay;
+    r.shadowMap.needsUpdate=true;
+  }
   const currentSeat=final&&!fixedView?seating.get(finish):null;
   const night=final&&finish===finishes.modern;
+  if(shadowSeat!==currentSeat||fabric.visible!==final){
+    r.shadowMap.needsUpdate=true;
+    shadowSeat=currentSeat;
+  }
   nightLights.visible=night;
   S.background=night&&active?nightSky:daytimeBackground;
   S.environment=currentSeat&&!night?daylightEnvironment:null;
@@ -667,19 +791,72 @@ function draw(final,finish=null){
   for(const anchor of kitAnchors)anchor.visible=!currentSeat;
   for(const group of seating.values())group.visible=group===currentSeat;
   fabric.visible=final;
-  for(const [mesh,material] of previewMeshes)mesh.material=final&&!fixedView?(finish?.get(material)??material):(active?.id==='living-view'&&material===glass?livingPreviewGlass:(previewMaterials.get(material)??clay));
+  for(const [mesh,material] of previewMeshes){
+    if(!useClay)mesh.material=finish?.get(material)??material;
+    else if(material===glass&&active===viewpoints[0])mesh.material=livingPreviewGlass;
+    else mesh.material=previewMaterials.get(material)??clay;
+  }
+}
+function draw(final,finish=null){
+  if(!appearance||appearance.view!==active||appearance.final!==final||appearance.finish!==finish){
+    applyAppearance(final,finish);
+    appearance={view:active,final,finish};
+  }
   r.render(S,camera);
   S.overrideMaterial=null;
 }
-function frame(now){requestAnimationFrame(frame);phase=from+(step-from)*clamp((now-start)/transitionMs);resize();setCamera(now);updatePhoto();showRenderControls();
+let framePending=false;
+function requestFrame(){
+  if(framePending)return;
+  framePending=true;
+  requestAnimationFrame(frame);
+}
+function frame(now){
+  framePending=false;
+  const progress=clamp((now-start)/transitionMs);
+  phase=progress===1?step:from+(step-from)*progress;
+  resize();
+  const flying=flight!==null;
+  setCamera(now);
+  if(flying&&!flight&&!active){
+    resize();
+    setCamera(now);
+  }
+  updatePhoto();
+  showRenderControls();
+  if(phase!==step||flight)requestFrame();
   const rise=1-(1-clamp(phase-2))**3;
   const showModel=rise>.0001;
   if(minimap.hidden===showModel)minimap.hidden=!showModel;
   if(showModel&&minimap.style.opacity!==String(rise))minimap.style.opacity=String(rise);
   if(phase===0){r.clear();return}
-  let p=clamp(phase),wipe=selectedRender?sm(clamp((now-renderShownAt)/transitionMs)):0;if(p!==old){let n=p*seg.length;seg.forEach((s,i)=>{let a=s[0],b=s[1],k=clamp(n-i);coords.set([a[0],.012,a[1],a[0]+(b[0]-a[0])*k,.012,a[1]+(b[1]-a[1])*k],i*6)});geo.attributes.position.needsUpdate=true;geo.setDrawRange(0,2*Math.ceil(n));old=p}ink.visible=phase<2.995;walls.visible=showModel;walls.scale.y=Math.max(.0001,rise);floor.visible=phase>2.001;
-// A decoded fixed plate already covers the viewport, including during the wipe.
-if(phase===3&&!flight&&photoLayer.childElementCount)return;
-if(wipe>0&&wipe<1){let w=Math.round(wipe*renderWidth);r.setScissorTest(true);r.setScissor(0,0,w,renderHeight);draw(true,selectedRender);r.setScissor(w,0,renderWidth-w,renderHeight);draw(!!previousRender,previousRender);r.setScissorTest(false)}else if(!walls.visible&&!floor.visible){S.overrideMaterial=null;r.render(S,camera)}else draw(!!active||wipe===1,selectedRender)}
-requestAnimationFrame(frame);
+  drawPlanTo(clamp(phase));
+  ink.visible=phase<2.995;
+  walls.visible=showModel;
+  const wallHeight=Math.max(.0001,rise);
+  if(walls.scale.y!==wallHeight)r.shadowMap.needsUpdate=true;
+  walls.scale.y=wallHeight;
+  floor.visible=phase>2.001;
+  // The fixed image and its CSS wipe fully cover the canvas.
+  if(phase===3&&!flight&&photoLayer.childElementCount)return;
+  if(!walls.visible&&!floor.visible){
+    r.render(S,camera);
+    return;
+  }
+  const wipe=selectedRender?sm(clamp((now-renderShownAt)/transitionMs)):0;
+  if(selectedRender&&wipe<1){
+    const w=Math.round(wipe*renderWidth);
+    r.setScissorTest(true);
+    r.setScissor(0,0,w,renderHeight);
+    draw(true,selectedRender);
+    r.setScissor(w,0,renderWidth-w,renderHeight);
+    draw(!!previousRender,previousRender);
+    r.setScissorTest(false);
+    requestFrame();
+  }else{
+    draw(!!active||wipe===1,selectedRender);
+  }
+}
+r.domElement.addEventListener('webglcontextrestored',modelChanged);
+requestFrame();
 </script></body></html>
