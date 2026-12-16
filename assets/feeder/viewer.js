@@ -16,9 +16,12 @@ const key=makeStudio(T,renderer,scene),finishes=makeFinishes(T);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const v3=(x,y,z)=>new T.Vector3(x,y,z);
 const baseViews={iso:[-42,26],front:[0,0],side:[90,0],top:[0,90],rear:[180,0]};
-const stageNames=['도면','조립 모델','렌더','분해도'];
+const stageNames=['도면','조립 모델','렌더','분해도','재조립'];
+const viewLabel=canvas.getAttribute('aria-label');
+const returnHint='왼쪽 방향키, Esc 또는 화면 클릭으로 분해도로 돌아갑니다.';
+const maxLift=Math.max(...layers.map(l=>l.lift));
 let width,height,zoom=1,panX=0,panY=0;
-let step=0,finish='warm',pose='iso',yaw=-42,pitch=26,spread=0,focus=-1;
+let step=0,finish='warm',pose='iso',yaw=-42,pitch=26,spread=0,assembly=0,focus=-1;
 let mode='draft',wipe=null,movement=null,frameId=0,dirty=true;
 let dimensions=true,labels=true,bowlTrack=0;
 const layerControls=[];
@@ -203,12 +206,18 @@ function arrange(){
   const box=new T.Box2(),partBox=new T.Box2();
   const min=new T.Vector2(),max=new T.Vector2(),p=v3();
   const absC=Math.abs(c),absS=Math.abs(s);
+  // Keep the ordinary exploded view reversible. During the clean shot, seat
+  // the lower groups first, then slide the assembled bowl onto the magnets.
+  const closing=smooth(assembly),open=spread*(1-closing);
+  const dock=spread*(1-smooth((assembly-.59)/.38));
   for(const l of layers){
-    l.group.position.set(l.bowl?bowlTrack:0,l.lift*spread,l.bowl?spread*262:0);
+    const delay=.04+.23*l.lift/maxLift;
+    const separation=spread*(1-smooth((assembly-delay)/.62));
+    l.group.position.set(l.bowl?bowlTrack:0,l.lift*separation,l.bowl?dock*262:0);
     for(const {mesh,center,half} of l.bounds){
       p.addVectors(center,l.group.position);
       if(mesh.userData.lift){
-        const lift=spread*mesh.userData.lift;
+        const lift=separation*mesh.userData.lift;
         mesh.position.y=mesh.userData.startY+lift;
         p.y+=lift;
       }
@@ -220,12 +229,13 @@ function arrange(){
     }
   }
   const center=box.getCenter(new T.Vector2()),size=box.getSize(new T.Vector2());
-  const usableW=Math.max(140,width-208),usableH=Math.max(140,area-62*(1-spread));
+  const usableW=Math.max(140,width-208);
+  const usableH=Math.max(140,mix(area-62*(1-spread),height*.81,closing));
   screenScale=Math.min(usableW/size.x,usableH/size.y)*zoom;
   let x=width*.5+panX,y=top+area*.5+panY;
   const columnShift=clamp((c*bowlTrack-s*(190+bowlOffset.z))*.5*screenScale,-width*.075,width*.075);
-  x+=mix(6,columnShift,spread);
-  y-=9*(1-spread);
+  x+=mix(6,columnShift,spread)*(1-closing);
+  y=mix(y-9*(1-spread),height*.5,closing);
   if(focus!==-1){
     const bounds=partBox.getSize(new T.Vector2());
     const fc=partBox.getCenter(new T.Vector2());
@@ -243,16 +253,16 @@ function arrange(){
   camera.lookAt(target);
   camera.updateProjectionMatrix();camera.updateMatrixWorld();
   productBounds={left:x-size.x*.5*screenScale,right:x+size.x*.5*screenScale};
-  key.target.position.set(0,160+spread*315,0);
-  key.position.copy(key.target.position).add(v3(-840,760+spread*280,110));
-  key.shadow.camera.top=420+spread*305;key.shadow.camera.bottom=-key.shadow.camera.top;
+  key.target.position.set(0,160+open*315,0);
+  key.position.copy(key.target.position).add(v3(-840,760+open*280,110));
+  key.shadow.camera.top=420+open*305;key.shadow.camera.bottom=-key.shadow.camera.top;
   key.shadow.camera.far=2100;key.shadow.camera.updateProjectionMatrix();
   const a=project(0,0,-95),b=project(bowlOffset.x,0,95+bowlOffset.z);
   u.ground.value.set(a[0],height-a[1],b[0],height-b[1]);
   const d=Math.max(.04,v);
   u.basis.value.set(c/screenScale,-s/screenScale,-s/(screenScale*d),-c/(screenScale*d));
-  u.opening.value=focus>=0?2:spread;u.edge.value=clamp(screenScale,.25,7);
-  showAxis(right,up,front);
+  u.opening.value=focus>=0?2:open;u.edge.value=clamp(screenScale,.25,7);
+  if(step!==4)showAxis(right,up,front);
 }
 
 function showAxis(right,up,front){
@@ -363,15 +373,14 @@ function buildLabels(){
 // Alignment guides sit behind the parts so the original silhouettes remain legible.
 function guides(){
   const target=$('#guides');
-  target.hidden=spread<.08||focus!==-1||!labels;
-  if(spread<.08||focus!==-1||!labels){target.innerHTML='';return}
+  if(spread<.08||assembly>0||focus!==-1||!labels){target.innerHTML='';return}
   const line=(x,z,h)=>'<path d="M'+project(x,7,z)+'L'+project(x,h,z)+'"/>';
   target.innerHTML='<g stroke="#6388bf" stroke-width="1.25" opacity="'+(.75*spread)+'" stroke-dasharray="5 5">'+
     line(0,-95,321+676*spread)+line(bowlOffset.x,95+bowlOffset.z,42+94*spread)+'</g>';
 }
 function annotations(){
   guides();
-  const visible=step===3&&labels&&spread>.98&&focus<0;
+  const visible=step===3&&labels&&spread>.98&&assembly===0&&focus<0;
   const wrap=$('#parts');
   wrap.hidden=!visible;
   let lines=dimensions&&step===0?measurements():'';
@@ -426,26 +435,36 @@ function frame(now){
     zoom=mix(m.startZoom,1,t);
     const opened=mix(m.startSpread,m.endSpread,t);
     const track=mix(m.startTrack,m.endTrack,t);
+    const joined=mix(m.startAssembly,m.endAssembly,p);
     if(track!==bowlTrack){bowlTrack=track;shadowDirty=true}
     if(opened!==spread){spread=opened;shadowDirty=true}
-    if(p===1)movement=null;
+    if(joined!==assembly){assembly=joined;shadowDirty=true}
+    if(p===1){
+      movement=null;
+      if(m.thenAssemble)cameraTo('iso',2000);
+    }
     dirty=true;
   }
   if(dirty){
-    arrange();capture();annotations();
-    const z=Math.round(zoom*100);
-    $('#scale').textContent=z+'%';
-    $('#minusBtn').disabled=z<=60;
-    $('#plusBtn').disabled=z>=350;
+    arrange();capture();
+    if(step!==4){
+      annotations();
+      const z=Math.round(zoom*100);
+      $('#scale').textContent=z+'%';
+      $('#minusBtn').disabled=z<=60;
+      $('#plusBtn').disabled=z>=350;
+    }
     dirty=false;
   }
   const p=wipe?(reduce.matches?1:smooth((now-wipe.time)/wipe.duration)):0;
   u.sweep.value=+!!wipe;
   const {left,right}=productBounds;
   u.split.value=mix(Math.max(-8,left-12),Math.min(width+8,right+12),p)/width;
-  const drawing=mix(u.lineA.value,u.lineB.value,p);
-  $('#paper').style.opacity=drawing;
-  diagram.style.opacity=step===0?drawing:1;
+  if(step!==4){
+    const drawing=mix(u.lineA.value,u.lineB.value,p);
+    $('#paper').style.opacity=drawing;
+    diagram.style.opacity=step===0?drawing:1;
+  }
   renderer.render(quadScene,screenCamera);
   if(wipe&&p===1)wipe=null;
   if(wipe||movement)request();
@@ -460,7 +479,8 @@ function cameraTo(name,duration=570){
   const delta=((angle-yaw)%360+540)%360-180;
   movement={time:performance.now(),duration,startYaw:yaw,endYaw:yaw+delta,
     startPitch:pitch,endPitch:elevation,startX:panX,startY:panY,startZoom:zoom,
-    startTrack:bowlTrack,endTrack:track,startSpread:spread,endSpread:+exploded};
+    startTrack:bowlTrack,endTrack:track,startSpread:spread,endSpread:+(step>=3),
+    startAssembly:assembly,endAssembly:+(step===4)};
   updatePose();request();
 }
 function updatePose(){
@@ -491,7 +511,9 @@ function focusPart(index){
 function updateUI(){
   document.body.dataset.step=step;
   document.body.dataset.finish=step>=2?finish:'';
-  $('#prev').disabled=step===0;$('#next').disabled=step===3;
+  $('#prev').disabled=step===0;$('#next').disabled=step===4;
+  $('#next').setAttribute('aria-label',$('#next').title=step===3?'재조립 장면 보기':'다음 단계');
+  canvas.setAttribute('aria-label',step===4?'자동급식기 재조립. '+returnHint:viewLabel);
   for(const b of all('#steps button')){
     if(+b.dataset.step===step)b.setAttribute('aria-current','step');
     else b.removeAttribute('aria-current');
@@ -504,15 +526,29 @@ function updateUI(){
   annotation.setAttribute('aria-label',annotation.title=step===0?'치수 표시':'부품명 표시');
   annotation.querySelector('use').setAttribute('href',step===0?'#ruler':'#tag');
   $('#units').hidden=step!==0||!dimensions;
-  $('#announce').textContent=stageNames[step]+(step===2?' · '+$('#materials [aria-pressed=true]').textContent:'');
+  $('#announce').textContent=stageNames[step]+(step===2?' · '+$('#materials [aria-pressed=true]').textContent:'')+(step===4?'. '+returnHint:'');
   $('[data-angle=top]').disabled=step===3;
 }
 function moveTo(next,choice=finish){
-  if(next<0||next>3||(step===next&&choice===finish))return;
+  if(next<0||next>=stageNames.length||(step===next&&choice===finish))return;
   const old=step;
   if(focus>=0)focusPart(-1);
   step=next;finish=choice;
-  const target=['draft','clay',finish,finish][step];
+  if(step===4){
+    closeMenu();
+    drag=null;
+    wipe=null;mode=finish;
+    if(old!==3){
+      // A direct jump to 05 starts from the same complete exploded pose.
+      yaw=-36;pitch=11;zoom=1;panX=panY=bowlTrack=assembly=0;
+      spread=1;shadowDirty=true;
+    }
+    if(old===3&&spread<1&&movement)movement.thenAssemble=true;
+    else cameraTo('iso',2000);
+    updateUI();canvas.focus({preventScroll:true});invalidate();
+    return;
+  }
+  const target=step===0?'draft':step===1?'clay':finish;
   const running=wipe;
   if(mode!==target){
     const duration=old===step?850:2000;
@@ -520,11 +556,14 @@ function moveTo(next,choice=finish){
     wipe=from===target?null:{from,to:target,time:performance.now(),duration};
     mode=target;
   }
-  if(old===3||step===3)cameraTo('iso',2000);
+  if(old>=3||step===3)cameraTo('iso',2000);
   updateUI();invalidate();
 }
+function movingParts(){
+  return movement&&(movement.startSpread!==movement.endSpread||movement.startAssembly!==movement.endAssembly);
+}
 function setZoom(n){
-  if(movement&&movement.startSpread===movement.endSpread)movement=null;
+  if(!movingParts())movement=null;
   zoom=clamp(n,.6,3.5);
   invalidate();
 }
@@ -571,6 +610,12 @@ document.addEventListener('fullscreenchange',()=>{
 });
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||e.defaultPrevented)return;
+  if(step===4){
+    if(!e.repeat&&(e.key==='ArrowLeft'||e.key==='Escape')){
+      e.preventDefault();moveTo(3);
+    }
+    return;
+  }
   if(e.key==='Escape'){if(!$('#choices').hidden)closeMenu();else if(focus>=0)focusPart(-1);return}
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
     e.preventDefault();closeMenu();if(!e.repeat)moveTo(step+(e.key==='ArrowRight'?1:-1));
@@ -580,8 +625,9 @@ window.addEventListener('keydown',e=>{
   if(e.key==='0')reset();
 });
 let drag=null;
+canvas.addEventListener('click',()=>{if(step===4)moveTo(3)});
 canvas.addEventListener('pointerdown',e=>{
-  if(drag||(e.button!==0&&e.button!==2))return;
+  if(step===4||drag||(e.button!==0&&e.button!==2))return;
   canvas.setPointerCapture(e.pointerId);
   drag={id:e.pointerId,x:e.clientX,y:e.clientY};
 });
@@ -589,7 +635,7 @@ canvas.addEventListener('pointermove',e=>{
   if(drag?.id!==e.pointerId)return;
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   drag.x=e.clientX;drag.y=e.clientY;
-  if(movement&&movement.startSpread!==movement.endSpread)return;
+  if(movingParts())return;
   movement=null;
   if(e.shiftKey||e.buttons===2){
     panX=clamp(panX+dx,-width*.42,width*.42);
@@ -603,9 +649,10 @@ canvas.addEventListener('pointermove',e=>{
 canvas.addEventListener('lostpointercapture',()=>{drag=null});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{
-  e.preventDefault();setZoom(zoom*Math.exp(-e.deltaY*(e.deltaMode ? .05 : .0018)));
+  e.preventDefault();
+  if(step!==4)setZoom(zoom*Math.exp(-e.deltaY*(e.deltaMode ? .05 : .0018)));
 },{passive:false});
-canvas.addEventListener('dblclick',reset);
+canvas.addEventListener('dblclick',()=>{if(step!==4)reset()});
 canvas.addEventListener('webglcontextrestored',()=>{shadowDirty=true;invalidate()});
 window.addEventListener('resize',resize);
 buildLabels();updateUI();updatePose();resize();

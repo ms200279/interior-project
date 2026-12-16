@@ -13,6 +13,8 @@ body[data-finish=blue] #viewport{background:radial-gradient(ellipse at 50% 30%,#
 #diagram,#parts{pointer-events:none}
 #view{display:block;cursor:grab;outline:none}
 #view:active{cursor:grabbing}
+body[data-step="4"] #viewport>:not(#view):not(#announce){display:none}
+body[data-step="4"] #view{cursor:none}
 button{appearance:none;border:0;background:transparent;color:inherit;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;cursor:pointer;font:inherit;font-weight:560;font-size:14px;line-height:1.15;letter-spacing:-.025em;border-radius:10px;transition:background .18s,color .18s,opacity .18s,box-shadow .18s,transform .18s}
 button:disabled{cursor:default;color:#a2acbc}
 button:focus-visible{outline:3px solid #86a7ff;outline-offset:3px}
@@ -40,7 +42,7 @@ h1 small{display:block;margin-top:5px;color:var(--muted);font:550 10px/1.1 var(-
 nav,.axis,.zoom{position:absolute;bottom:clamp(20px,4vh,44px)}
 nav{left:50%;transform:translateX(-50%);gap:14px}
 #steps{padding:6px;gap:2px;border-radius:40px;box-shadow:0 8px 28px #18356612,0 2px 4px #18356609}
-#steps button{height:44px;min-width:100px;border-radius:28px;gap:9px;padding:0 18px;color:#536077}
+#steps button{height:44px;min-width:clamp(80px,9vw,100px);border-radius:28px;gap:9px;padding:0 clamp(10px,1.4vw,18px);color:#536077}
 #steps b{font:500 12px/1 var(--mono);letter-spacing:0;color:#8694a9}
 #steps [aria-current=step]{background:var(--accent);color:white;box-shadow:0 2px 5px #1747c826}
 #steps [aria-current] b{color:#dbe5ff}
