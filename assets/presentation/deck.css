@@ -21,6 +21,10 @@ button:focus-visible {outline:.2cqw solid currentColor;outline-offset:.2cqw}
 section,iframe {position:absolute;inset:0;width:100%;height:100%;border:none}
 iframe {visibility:hidden;background:var(--ivory)}
 iframe.active.loaded {visibility:visible}
+/* Projector PCs can disable graphics acceleration. Keep the matching still
+   underneath each chapter until the live viewer reports that it is ready. */
+iframe.loaded ~ section .still,iframe:not(.loaded) ~ #finishes {display:none}
+.still {position:absolute;inset:0;object-fit:contain}
 section {pointer-events:none;overflow:hidden}
 img {display:block;width:100%;height:100%;object-fit:cover}
 .opening,.split {background:var(--ivory)}
