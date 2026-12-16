@@ -20,13 +20,15 @@ function makeFeeding(T,scene,textureImage,depth,resolution){
     bones.push(b);
     return bones.length-1;
   }
-  const skull=joint('skull'),chest=joint('shoulders'),hips=joint('pelvis');
+  const skull=joint('skull'),neck=joint('neck'),chest=joint('shoulders'),hips=joint('pelvis');
+  const shoulder=joint('fore near upper');
   const positions=[],texcoords=[],indices=[],joints=[],weights=[];
-  function vertex(x,y,z,rig){
+  function vertex(x,y,z,rig,shoulderWeight=0){
     positions.push(x,y,z);
     texcoords.push(x/1536,1-(ground-y*cos(tilt)+z*sin(tilt))/1024);
-    const [a,b=a,w=0]=rig;
-    joints.push(a,b,0,0);weights.push(1-w,w,0,0);
+    const [a,b=a,w=0,c=a,v=0]=rig;
+    const rest=1-shoulderWeight;
+    joints.push(a,b,c,shoulder);weights.push((1-w-v)*rest,w*rest,v*rest,shoulderWeight);
   }
   // Closed elliptical sections along a smooth centreline. UVs are projected
   // in the rest pose only. All subsequent motion is skeletal in world space.
@@ -52,8 +54,15 @@ function makeFeeding(T,scene,textureImage,depth,resolution){
   function trunk(rows,offset=0){
     loft(rows,([x,top,bottom,r],s,c)=>{
       const z=offset+r*c,y=(ground-mix(top,bottom,(s+1)/2)+offset*sin(tilt))/cos(tilt);
-      const rig=x<505?[skull,chest,between(288,503,x)]:[chest,hips,between(522,1045,x)];
-      vertex(x,y,z,rig);
+      // Rigid face and ears, then a continuous blend down the cervical spine.
+      const t=between(277,527,x);
+      const rig=offset?[skull]:x<527?[skull,neck,2*t*(1-t),chest,t*t]
+        :[chest,hips,between(527,1060,x)];
+      // Let the adjacent coat travel with the upper foreleg as it slides
+      // over the ribcage instead of cutting across its stripes.
+      const shoulderWeight=between(340,510,x)*between(762,610,x)*
+        between(570,355,y)*between(-60,65,z);
+      vertex(x,y,z,rig,shoulderWeight);
     },48);
   }
   trunk([[108,448,448,0],[118,382,513,28],[130,356,528,48],[152,323,537,69],
@@ -64,30 +73,56 @@ function makeFeeding(T,scene,textureImage,depth,resolution){
   trunk([[113,208,208,0],[139,213,269,8],[174,232,344,18],[213,247,373,24],[253,317,317,0]],-53);
   trunk([[179,323,323,0],[205,243,374,17],[225,230,390,26],[257,241,389,34],
     [296,274,366,29],[318,336,336,0]],73);
+  // Distance from the bowl, with a continuous velocity and acceleration
+  // through the deceleration into the last two short steps.
+  function travel(time){
+    const remaining=Math.max(0,2.92-time),brake=1.05;
+    const u=remaining/brake;
+    return 936*(u>=1?remaining-brake*.5:brake*u*u*u*(1-u*.5));
+  }
+  function footprints(last,goal,front){
+    // Plan in ground coordinates, not relative to the moving body. A hind
+    // paw lands close to where the forepaw on that side has just lifted.
+    const contacts=[];
+    for(let i=4;i>=0;i--){
+      const land=last-i*.82;
+      const x=i===0?goal:travel(land+.26)+(front?490:1070);
+      const length=contacts.length?contacts.at(-1).x-x:0;
+      const size=clamp(length/760);
+      const duration=(front ? .288 : .325)+.034*(1-size);
+      contacts.push({land,x,lift:land-duration,size,length});
+    }
+    return contacts;
+  }
   const legs=[];
-  function leg(name,side,front,ankle,root,knee,stop,goal,sections){
-    const upper=joint(name+' upper'),lower=joint(name+' lower'),paw=joint(name+' paw');
+  function leg(name,side,front,rest,land,goal,sole,sections){
+    const upper=side>0&&front?shoulder:joint(name+' upper'),lower=joint(name+' lower');
+    const foot=joint(name+(front?' wrist':' hock')),paw=joint(name+' paw');
     const parent=front?chest:hips,z=side*(front?61:69);
-    legs.push({upper,lower,paw,z,front,ankle,root,knee,stop,goal});
+    const [root,bend,heel,ankle]=rest.map(([x,py])=>[x,(ground-py+z*sin(tilt))/cos(tilt)]);
+    legs.push({upper,lower,foot,paw,z,front,root,bend,heel,ankle,sole,steps:footprints(land,goal,front)});
     loft(sections,([py,left,right,r],s,c)=>{
       const x=mix(left,right,(s+1)/2),y=(ground-py+z*sin(tilt))/cos(tilt);
-      const rig=py<654?[parent,upper,between(490,654,py)]
-        :py<862?[upper,lower,between(knee[1]-59,knee[1]+59,py)]
-        :[lower,paw,between(866,949,py)];
+      const rig=y>bend[1]+57?[parent,upper,between(root[1]+38,bend[1]+57,y)]
+        :y>bend[1]-57?[upper,lower,between(bend[1]+57,bend[1]-57,y)]
+        :y>ankle[1]+32?[lower,foot,between(heel[1]+32,heel[1]-29,y)]
+        :[foot,paw,between(ankle[1]+32,ankle[1]-7,y)];
       vertex(x,y,z+r*c,rig);
     });
   }
-  leg('fore far',-1,true,398,[435,542],[446,713],.55,654,[
+  // Rest landmarks in texture coordinates, last touchdown (s), planted
+  // ankle X and sole Y. The stance is staggered in the source photograph.
+  leg('fore far',-1,true,[[435,542],[446,713],[414,861],[398,924]],2.23,640,-11,[
     [491,449,449,0],[562,365,540,60],[649,361,510,62],[721,373,504,58],[794,368,486,53],
     [890,359,447,40],[916,353,436,38],[939,313,430,42],[961,303,420,43],[980,321,404,33],[987,365,365,0]]);
-  leg('hind far',-1,false,974,[1002,505],[1026,792],.22,1004,[
+  leg('hind far',-1,false,[[1002,505],[942,660],[1026,792],[974,921]],2.85,1010,-1,[
     [475,977,977,0],[552,865,1019,83],[670,884,1002,69],[723,912,1030,58],[799,955,1083,54],
     [852,943,1062,48],[897,920,1033,39],[921,878,1013,41],[951,865,987,43],[971,903,958,25],[976,919,919,0]]);
-  leg('fore near',1,true,573,[506,530],[586,703],.06,557,[
+  leg('fore near',1,true,[[506,530],[586,703],[580,887],[573,953]],2.64,553,2,[
     [443,523,523,0],[502,454,598,59],[582,469,636,81],[665,497,657,76],[726,508,647,70],
     [793,517,639,57],[884,524,622,47],[928,524,616,43],[958,497,610,46],
     [983,493,599,46],[1001,516,585,28],[1006,551,551,0]]);
-  leg('hind near',1,false,1196,[1060,485],[1195,791],.72,1175,[
+  leg('hind near',1,false,[[1060,485],[1016,640],[1195,791],[1196,955]],2.44,1165,3,[
     [388,1085,1085,0],[475,981,1202,75],[566,932,1204,87],[634,956,1201,91],
     [712,1025,1220,82],[788,1091,1253,67],[853,1143,1247,48],[920,1151,1233,42],
     [943,1120,1228,41],[968,1104,1225,46],[997,1122,1205,39],[1004,1165,1165,0]]);
@@ -166,51 +201,92 @@ function makeFeeding(T,scene,textureImage,depth,resolution){
   }
   const shade=shadow(820,375,.21);
   for(const leg of legs)leg.shade=shadow(133,98,.52);
-  function animateCat(time){
-    // Time is in seconds. Each paw stays in place during its stance and
-    // travels one stride on the swing. The last stride eases to a stop.
-    const stride=637,t=Math.max(0,2.70-time);
-    const remaining=900*(t>.4?t-.2:t*t/.8);
-    const step=remaining/stride,phase=step*PI*2,walking=between(0,.28,step);
-    const nod=between(3.71,4.72,time),watch=between(2.60,3.48,time);
-    const bob=walking*8*sin(2*phase),sx=-36*nod,sy=bob-75*nod;
-    const hx=-9*nod,hy=-bob*.6-8*nod;
-    const dx=-86*nod,dy=bob*.66-17*watch-231*nod;
-    const bend=.63*nod+.24*watch+.033*walking*sin(phase);
-    pose(skull,264,565,dx,dy,bend,5*walking*sin(phase));
-    pose(chest,515,466,sx,sy,.13*nod,7*walking*sin(phase));
-    pose(hips,1063,477,hx,hy,.018*walking*cos(phase),-8*walking*sin(phase));
-    cat.position.set(0,0,95).addScaledVector(direction,(remaining-147)*k);
-    shade.position.set(780,0,0);
-    for(const l of legs){
-      const {front,ankle,root,knee,stop,goal,z}=l;
-      const q=Math.max(0,step-stop),cycle=Math.floor(q),p=(q-cycle)/.4;
-      const advance=cycle+ease(p),swing=sin(PI*clamp(p));
-      const normal=front?520:1090;
-      const aim=mix(goal,normal+(stop-.3)*stride,clamp(advance));
-      const X=aim+stride*advance-remaining,Y=48+swing*swing*(front?93:80);
-      const rx=root[0],ry=(ground-root[1]+z*sin(tilt))/cos(tilt);
-      const jx=knee[0],jy=(ground-knee[1]+z*sin(tilt))/cos(tilt);
-      const ax=rx+(front?sx:hx),ay=ry+(front?sy:hy);
-      const ratio=(ry-jy)/(ry-48);
-      const flex=front?swing*43+nod*39:swing*32-8*nod;
-      const bx=mix(ax,X,ratio)+jx-mix(rx,ankle,ratio)+flex;
-      const by=mix(ay,Y,ratio)+swing*26;
-      segment(l.upper,rx,ry,jx,jy,ax,ay,bx,by);
-      segment(l.lower,jx,jy,ankle,48,bx,by,X,Y);
-      pose(l.paw,ankle,48,X-ankle,Y-48,-.34*sin(2*PI*clamp(p)));
-      l.shade.position.set(X-21,0,z);
-      l.shade.material.uniforms.amount.value=.49-.39*swing;
+  // The planted toe is the pivot at push-off. The wrist follows the toe
+  // through the swing and straightens just before the pad takes weight.
+  function stepLeg(l,time,remaining,bodyX,bodyY){
+    let contact=l.steps[0],p=1;
+    for(const next of l.steps){
+      if(time<next.lift)break;
+      contact=next;
+      p=clamp((time-next.lift)/(next.land-next.lift));
     }
+    const {x,size,land,length:stride}=contact;
+    const {front,z,root,bend,heel,ankle,sole}=l;
+    const pad=x+stride*(1-ease(p-.16*p*(1-p)))-remaining;
+    const arc=16*p*p*(1-p)*(1-p)*(1+.65*(.5-p));
+    const rise=(front?52:48)*arc*Math.sqrt(size);
+    const roll=(front ? .50 : .32)*Math.sqrt(size)*
+      (between(0,.32,p)-between(.32,.86,p))-.045*sin(PI*between(.71,1,p));
+    const px=ankle[0]-62,py=sole+2;
+    pose(l.paw,px,py,pad-ankle[0],rise-sole,roll);
+    const footX=pad-62+62*cos(roll)-(ankle[1]-py)*sin(roll);
+    const footY=rise+2+62*sin(roll)+(ankle[1]-py)*cos(roll);
+
+    // Cats flex the fore wrist and carry the hock behind the hind knee.
+    // Solve shoulder–elbow–wrist and hip–stifle–hock as two-link chains.
+    const reach=pad-(front?490:1070);
+    const length=front?67:162;
+    const heelOffset=front?12-.08*reach-32*roll:39-.31*reach+12*arc;
+    const wx=footX+heelOffset;
+    const wy=footY+Math.sqrt(Math.max(0,length*length-heelOffset*heelOffset));
+    const load=sin(PI*clamp((time-land)/.20))**2*size;
+    const ax=(front?483:1063)+bodyX+(front ? .30 : .10)*reach;
+    const upper=front?182:188,lower=front?205:220;
+    // The shoulder blade slides over the rib cage as the paw reaches. Keep
+    // a little bend at full extension to avoid a straight-leg snap.
+    const dx=wx-ax;
+    const maxY=wy+Math.sqrt(Math.max(0,(upper+lower-5)**2-dx*dx));
+    const naturalY=(front?466:518)+bodyY-8*load+5*arc;
+    const ay=.5*(naturalY+maxY-Math.hypot(naturalY-maxY,14));
+    const dy=wy-ay,d=Math.hypot(dx,dy);
+    const along=(upper*upper-lower*lower+d*d)/(2*d);
+    const across=(front?1:-1)*Math.sqrt(Math.max(0,upper*upper-along*along));
+    const bx=ax+(along*dx-across*dy)/d;
+    const by=ay+(along*dy+across*dx)/d;
+    segment(l.upper,...root,...bend,ax,ay,bx,by);
+    segment(l.lower,...bend,...heel,bx,by,wx,wy);
+    segment(l.foot,...heel,...ankle,wx,wy,footX,footY);
+    l.shade.position.set(pad-32,0,z);
+    l.shade.material.uniforms.amount.value=.52/(1+rise*.055);
+  }
+  function animateCat(time){
+    const remaining=travel(time);
+    const walking=1-between(2.06,2.9,time);
+    const phase=(time-1.82)*2*PI/.82;
+    const look=between(2.25,2.95,time),track=between(3.07,3.58,time);
+    const lean=between(3.59,4.53,time),lower=between(3.78,4.85,time);
+    const settle=between(4.58,5.05,time);
+    const lift=sin(phase*2-.92)*walking,sway=cos(phase-1.45)*walking;
+    const breath=sin(4.2*time)*(1-walking)*(1-settle);
+    const sx=-4*lift-10*look-28*lean,sy=8*lift-8*look-46*lean+2*breath;
+    const hx=-5*lean+2*lift,hy=7*walking*sin(phase*2+1.98)-7*lower;
+    pose(chest,515,466,sx,sy,.02*lift+.107*lean,10*sway);
+    pose(hips,1063,477,hx,hy,-.015*lift+.032*lean,-8*sway);
+
+    // The nose tracks the chute first. Transfer weight over the forepaws,
+    // then reach in an arc, slowing above the food without starting a bite.
+    const watch=look*.12+track*.18;
+    const headAngle=.048+watch+.53*lower-.018*settle+.018*walking*sin(2*phase-1.6);
+    const reach=sin(PI*lower)**2;
+    const noseX=-4*look-11*track-18*lean+37*lower-5*settle-28*reach;
+    // Leave 4 mm of clearance between the chin and the top layer of pellets.
+    const noseY=3.8*walking*sin(2*phase-1.9)+breath-18*look-43*track-95*lean-151*lower+3*settle;
+    pose(skull,141,517,noseX,noseY,headAngle,4*sway);
+    pose(neck,377,532,sx-14*track-22*lean-15*reach,sy*.74-14*look-19*track-37*lean-59*lower,
+      .014*lift+.09*look+.09*track+.15*lean+.17*lower,7*sway);
+    cat.position.set(0,0,95).addScaledVector(direction,(remaining-147)*k);
+    shade.position.set(780+sx*.5,0,sway);
+    for(const l of legs)stepLeg(l,time,remaining,l.front?sx:hx,l.front?sy:hy);
+    const tailTime=time-.5*clamp(time-4.08)**2;
     let tx=tailPath[0][0]+hx,ty=(ground-tailPath[0][1])/cos(tilt)+hy,tz=0;
     tailPath.forEach(([x,py],i)=>{
       const y=(ground-py)/cos(tilt),f=i/(tail.length-1);
-      const bend=f*(.24*sin(3.7*time-f*2.6)-nod*.20);
+      const bend=f*((.15+.06*walking)*sin(3.35*tailTime-f*2.6)-lean*.24);
       pose(tail[i],x,y,tx-x,ty-y,bend,tz);
       if(i+1<tail.length){
         const nx=tailPath[i+1][0]-x,ny=(py-tailPath[i+1][1])/cos(tilt);
         tx+=nx*cos(bend)-ny*sin(bend);ty+=nx*sin(bend)+ny*cos(bend);
-        tz+=13*f*sin(4*time-2*f);
+        tz+=13*f*sin(4*tailTime-2*f);
       }
     });
   }
@@ -223,7 +299,7 @@ function makeFeeding(T,scene,textureImage,depth,resolution){
   const pellet=new T.IcosahedronGeometry(1,1);
   pellet.setAttribute('surface',new T.BufferAttribute(new Uint8Array(pellet.attributes.position.count).fill(233),1,true));
   const colors=[0x643820,0x8d4b29,0x784529,0x9b5b2f].map(color=>new T.MeshStandardMaterial({color,roughness:.87}));
-  const release=2.75;
+  const release=3.03;
   const pellets=[];
   for(const [layer,radius,count] of [[0,0,1],[0,12,6],[0,24,12],[0,36,18],[1,6,3],[1,18,9],[1,30,15]]){
     for(let i=0;i<count;i++){
@@ -253,7 +329,7 @@ function makeFeeding(T,scene,textureImage,depth,resolution){
     if(time<pellets.at(-1).delay)landed=false;
   }
   return {
-    yaw,pitch,duration:4.75,
+    yaw,pitch,duration:5.08,
     update(time){
       stage.visible=time>0;food.visible=time>=release;
       if(stage.visible)animateCat(time);
