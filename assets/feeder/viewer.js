@@ -51,6 +51,7 @@ const profile=new T.WebGLRenderTarget(1,1,{minFilter:T.NearestFilter,magFilter:T
 profile.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
 const makeColor=()=>new T.WebGLRenderTarget(1,1,{type:half?T.HalfFloatType:T.UnsignedByteType});
 const first=makeColor(),second=makeColor();
+let feeding,feedStart=null,mealFrame=0;
 const uniform=value=>({value});
 const u={
   drawing:uniform(profile.texture),depthMap:uniform(profile.depthTexture),imageA:uniform(first.texture),imageB:uniform(second.texture),
@@ -236,6 +237,13 @@ function arrange(){
   const columnShift=clamp((c*bowlTrack-s*(190+bowlOffset.z))*.5*screenScale,-width*.075,width*.075);
   x+=mix(6,columnShift,spread)*(1-closing);
   y=mix(y-9*(1-spread),height*.5,closing);
+  if(mealFrame){
+    // Pull back from the assembled product and leave room on the right for
+    // the animal. Keep the same orthographic projection and ground plane.
+    screenScale=mix(screenScale,Math.min(width/902,height/522),mealFrame);
+    center.x=mix(center.x,179,mealFrame);
+    center.y=mix(center.y,163,mealFrame);
+  }
   if(focus!==-1){
     const bounds=partBox.getSize(new T.Vector2());
     const fc=partBox.getCenter(new T.Vector2());
@@ -468,6 +476,7 @@ function frame(now){
     yaw=mix(m.startYaw,m.endYaw,t);pitch=mix(m.startPitch,m.endPitch,t);
     panX=mix(m.startX,0,t);panY=mix(m.startY,0,t);
     zoom=mix(m.startZoom,1,t);
+    mealFrame=mix(m.startFrame,0,t);
     const opened=mix(m.startSpread,m.endSpread,t);
     const track=mix(m.startTrack,m.endTrack,t);
     const joined=mix(m.startAssembly,m.endAssembly,p);
@@ -477,8 +486,18 @@ function frame(now){
     if(p===1){
       movement=null;
       if(m.thenAssemble)cameraTo('iso',2000);
+      else if(step===4)feedStart=now;
     }
     dirty=true;
+  }
+  if(feedStart!==null){
+    const time=reduce.matches?feeding.duration:Math.min((now-feedStart)/1000,feeding.duration);
+    const framing=smooth(time/1.15);
+    if(framing!==mealFrame){mealFrame=framing;dirty=true}
+    yaw=mix(baseViews.iso[0],feeding.yaw,mealFrame);
+    pitch=mix(baseViews.iso[1],feeding.pitch,mealFrame);
+    if(feeding.update(time))shadowDirty=dirty=true;
+    if(time===feeding.duration)feedStart=null;
   }
   if(dirty){
     arrange();capture();
@@ -502,8 +521,9 @@ function frame(now){
     diagram.style.opacity=step===0?drawing:1;
   }
   renderer.render(quadScene,screenCamera);
+  if(step===4)feeding.draw(renderer,camera);
   if(wipe&&p===1)wipe=null;
-  if(wipe||movement)request();
+  if(wipe||movement||feedStart!==null)request();
 }
 function cameraTo(name,duration=570){
   stopPlan();
@@ -517,7 +537,7 @@ function cameraTo(name,duration=570){
   movement={time:performance.now(),duration,startYaw:yaw,endYaw:yaw+delta,
     startPitch:pitch,endPitch:elevation,startX:panX,startY:panY,startZoom:zoom,
     startTrack:bowlTrack,endTrack:track,startSpread:spread,endSpread:+(step>=3),
-    startAssembly:assembly,endAssembly:+(step===4)};
+    startAssembly:assembly,endAssembly:+(step===4),startFrame:mealFrame};
   updatePose();request();
 }
 function updatePose(){
@@ -550,7 +570,7 @@ function updateUI(){
   document.body.dataset.finish=step>=2?finish:'';
   $('#prev').disabled=step===0;$('#next').disabled=step===4;
   $('#next').setAttribute('aria-label',$('#next').title=step===3?'재조립 장면 보기':'다음 단계');
-  canvas.setAttribute('aria-label',step===4?'자동급식기 재조립. '+returnHint:viewLabel);
+  canvas.setAttribute('aria-label',step===4?'급식기가 조립되고 고양이가 다가와 사료 위로 고개를 숙입니다. '+returnHint:viewLabel);
   for(const b of all('#steps button')){
     if(+b.dataset.step===step)b.setAttribute('aria-current','step');
     else b.removeAttribute('aria-current');
@@ -569,10 +589,18 @@ function updateUI(){
 function moveTo(next,choice=finish){
   if(next<0||next>=stageNames.length||(step===next&&choice===finish))return;
   const old=step;
+  if(old===4){
+    feedStart=null;
+    feeding.update(0);shadowDirty=true;
+  }
   stopPlan(next===1||next===2);
   if(focus>=0)focusPart(-1);
   step=next;finish=choice;
   if(step===4){
+    if(!feeding){
+      feeding=makeFeeding(T,scene,feederCoat,profile.depthTexture,u.resolution.value);
+      if(!feederCoat.naturalWidth)feederCoat.addEventListener('load',invalidate,{once:true});
+    }
     closeMenu();
     drag=null;
     wipe=null;mode=finish;
@@ -581,7 +609,7 @@ function moveTo(next,choice=finish){
       yaw=-36;pitch=11;zoom=1;panX=panY=bowlTrack=assembly=0;
       spread=1;shadowDirty=true;
     }
-    if(old===3&&spread<1&&movement)movement.thenAssemble=true;
+    if(old===3&&(spread<1||assembly>0)&&movement)movement.thenAssemble=true;
     else cameraTo('iso',2000);
     updateUI();canvas.focus({preventScroll:true});invalidate();
     return;
