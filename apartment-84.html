@@ -633,7 +633,9 @@ function loadPlate(view,mood){
     const suffix=mood==='modern'?'-night':'';
     const extension=view==='overview'?'.png':'.jpg';
     const revised=(view==='overview'&&(mood==='modern'||mood==='blue'))||(view==='living'&&mood==='clay');
-    const revision=mood==='blue'?'?v=21':(key==='living-warm'||key==='detail-warm')?'?v=18':mood==='modern'?'?v=17':revised?'?v=13':'?v=11';
+    const updatedLiving=key==='living-warm'||key==='living-modern';
+    const updatedInterior=(view==='detail'||view==='window'||view==='room4')&&mood!=='clay';
+    const revision=updatedInterior?(view==='room4'?'?v=28':view==='window'?'?v=26':'?v=27'):key==='overview-warm'||key==='overview-blue'?'?v=24':key==='overview-modern'||key==='living-blue'?'?v=23':updatedLiving?'?v=22':mood==='blue'?'?v=21':mood==='modern'?'?v=17':revised?'?v=13':'?v=11';
     image.src='assets/renders/'+key+suffix+extension+revision;
     pending=image.decode().then(()=>image).catch(error=>{
       if(plates.get(key)===pending)plates.delete(key);
