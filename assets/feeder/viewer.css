@@ -13,6 +13,19 @@ body[data-finish=blue] #viewport{background:radial-gradient(ellipse at 50% 30%,#
 #diagram,#parts{pointer-events:none}
 #view{display:block;cursor:grab;outline:none}
 #view:active{cursor:grabbing}
+#planInk{position:absolute;overflow:visible;fill:none;stroke:#183e85;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+#planInk .outline{stroke-width:1.25}
+#planInk .detail{stroke-width:.85;stroke:#3665aa}
+#planInk .axisLine{stroke-width:.6;stroke:#648ac6}
+#planInk .trace{stroke-dasharray:1;animation:trace var(--time) var(--at) cubic-bezier(.35,.05,.3,1) both}
+#planInk .construction{animation:reveal .48s 1.15s both}
+#viewport.drafting #diagram{animation:reveal .45s 1.42s both}
+#viewport.drafting #diagram>g:first-child{display:none}
+#viewport.drafting #view{animation:reveal .28s 2s both}
+#viewport.drafting #planInk{animation:toModel .28s 2s both}
+@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes reveal{from{opacity:0}to{opacity:1}}
+@keyframes toModel{from{opacity:1}to{opacity:0}}
 body[data-step="4"] #viewport>:not(#view):not(#announce){display:none}
 body[data-step="4"] #view{cursor:none}
 button{appearance:none;border:0;background:transparent;color:inherit;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;cursor:pointer;font:inherit;font-weight:560;font-size:14px;line-height:1.15;letter-spacing:-.025em;border-radius:10px;transition:background .18s,color .18s,opacity .18s,box-shadow .18s,transform .18s}

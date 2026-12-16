@@ -322,6 +322,41 @@ function section(id,cut,outer=true){
   return hull(ring).concat(hull(ring.reverse()));
 }
 const reservoir=section(26,224,false),rotor=section(22,109),silica=section(28,298);
+const ink=$('#planInk');
+function startPlan(){
+  if(reduce.matches)return;
+  if(!ink.childElementCount){
+    const outline=(id,y,offset)=>{
+      const ring=section(id,y);
+      return 'M'+ring.map(([x,z])=>x.toFixed(2)+' '+(z+offset).toFixed(2)).join('L')+'Z';
+    };
+    const trace=(path,at,time,style='outline')=>
+      `<path class="trace ${style}" pathLength="1" style="--at:${at}s;--time:${time}s" d="${path}"/>`;
+    ink.innerHTML=trace(outline(27,320,-95),0,.92)+trace(outline(38,58,95),.39,.95)
+      +trace('M0 14a81 81 0 1 1 0 162a81 81 0 1 1 0 -162',.76,.79,'detail')
+      +trace('M0 26a69 69 0 1 0 0 138a69 69 0 1 0 0 -138',.99,.72,'detail')
+      +`<g class="construction axisLine">
+        <path stroke-dasharray="4 3" d="${outline(26,224,-95)}${outline(22,109,-95)}${outline(28,298,-95)}"/>
+        <path stroke-dasharray="12 3 2 3" d="M0 -204V204M-105 -95H105M-105 95H105"/>
+      </g>`;
+  }
+  pose='top';yaw=0;pitch=90;panX=panY=0;zoom=1;
+  movement=null;
+  ink.removeAttribute('hidden');
+  container.classList.add('drafting');
+  updatePose();invalidate();
+}
+function stopPlan(tilt=false){
+  if(ink.hasAttribute('hidden'))return;
+  ink.setAttribute('hidden','');
+  container.classList.remove('drafting');
+  if(tilt)cameraTo('iso',1600);
+}
+ink.addEventListener('animationend',e=>{if(e.animationName==='toModel')stopPlan(true)});
+function fitPlan(){
+  const [x,y]=project(-95,0,-190);
+  Object.assign(ink.style,{left:x+'px',top:y+'px',width:190*screenScale+'px',height:380*screenScale+'px'});
+}
 function construction(){
   const pt=(x,y,z)=>project(x,y,z).map(n=>n.toFixed(2)).join(' ');
   const path=(poly,y)=>'M'+poly.map(([x,z])=>pt(x,y,z-95)).join('L')+'Z';
@@ -448,6 +483,7 @@ function frame(now){
   if(dirty){
     arrange();capture();
     if(step!==4){
+      if(!ink.hasAttribute('hidden'))fitPlan();
       annotations();
       const z=Math.round(zoom*100);
       $('#scale').textContent=z+'%';
@@ -470,6 +506,7 @@ function frame(now){
   if(wipe||movement)request();
 }
 function cameraTo(name,duration=570){
+  stopPlan();
   pose=name;
   let [angle,elevation]=baseViews[name];
   const exploded=step===3;
@@ -532,6 +569,7 @@ function updateUI(){
 function moveTo(next,choice=finish){
   if(next<0||next>=stageNames.length||(step===next&&choice===finish))return;
   const old=step;
+  stopPlan(next===1||next===2);
   if(focus>=0)focusPart(-1);
   step=next;finish=choice;
   if(step===4){
@@ -563,6 +601,7 @@ function movingParts(){
   return movement&&(movement.startSpread!==movement.endSpread||movement.startAssembly!==movement.endAssembly);
 }
 function setZoom(n){
+  stopPlan();
   if(!movingParts())movement=null;
   zoom=clamp(n,.6,3.5);
   invalidate();
@@ -577,7 +616,10 @@ function closeMenu(){
 }
 $('#next').onclick=()=>moveTo(step+1);
 $('#prev').onclick=()=>moveTo(step-1);
-all('#steps button').forEach(b=>b.onclick=()=>moveTo(+b.dataset.step));
+all('#steps button').forEach(b=>b.onclick=()=>{
+  if(step===0&&+b.dataset.step===0&&!movement&&!wipe&&ink.hasAttribute('hidden'))startPlan();
+  else moveTo(+b.dataset.step);
+});
 all('#materials button').forEach(b=>b.onclick=()=>moveTo(2,b.dataset.finish));
 $('#reset').onclick=reset;
 $('#minusBtn').onclick=()=>setZoom(zoom-.2);
@@ -628,6 +670,7 @@ let drag=null;
 canvas.addEventListener('click',()=>{if(step===4)moveTo(3)});
 canvas.addEventListener('pointerdown',e=>{
   if(step===4||drag||(e.button!==0&&e.button!==2))return;
+  stopPlan();
   canvas.setPointerCapture(e.pointerId);
   drag={id:e.pointerId,x:e.clientX,y:e.clientY};
 });
@@ -655,7 +698,7 @@ canvas.addEventListener('wheel',e=>{
 canvas.addEventListener('dblclick',()=>{if(step!==4)reset()});
 canvas.addEventListener('webglcontextrestored',()=>{shadowDirty=true;invalidate()});
 window.addEventListener('resize',resize);
-buildLabels();updateUI();updatePose();resize();
+buildLabels();updateUI();updatePose();resize();startPlan();
 $('#status').hidden=true;
 })().catch(error=>{
   console.error(error);
