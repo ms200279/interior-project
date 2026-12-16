@@ -1,6 +1,7 @@
 """blender -b <layout.blend> -P scripts/render-fixed-views.py -- <view> [mood] [--high-res]"""
 import math
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import bpy
@@ -78,6 +79,53 @@ def projection():
             for obj in meshes for c in obj.bound_box]
 
 reference = projection()
+@contextmanager
+def window_lighting(mood):
+    if view != 'window' or mood == 'clay':
+        yield
+        return
+
+    # The camera sits just inside the living-room glazing at x=4.55.
+    lamps = [o for o in scene.objects if o.type == 'LIGHT']
+    visibility = {o: o.hide_render for o in lamps}
+    background = next(n for n in scene.world.node_tree.nodes if n.type == 'BACKGROUND')
+    strength = background.inputs['Strength']
+    previous_strength = strength.default_value
+    night = mood == 'modern-night'
+    washer = bpy.data.objects['거실 슬레이트 간접등'] if night else None
+    old_power = washer.data.energy if washer else None
+    light = bpy.data.lights.new('창가 천장등' if night else '거실 창 개구부', 'SPOT' if night else 'AREA')
+    source = bpy.data.objects.new(light.name, light)
+    scene.collection.objects.link(source)
+    try:
+        for lamp in lamps:
+            lamp.hide_render = True
+        strength.default_value = .008 if night else .12
+        if night:
+            washer.hide_render = False
+            washer.data.energy = 185
+            # Same ceiling spot and aim as the interactive scene, in Blender coordinates.
+            source.location = (4.12, -3.0151, 2.55)
+            direction = (.30, 0, -1.90)
+            light.energy, light.color = 55, (1, .75, .52)
+            light.spot_size, light.spot_blend = math.radians(85), .9
+        else:
+            source.location = (4.53, -2.165, 1.26)
+            direction = (-1, 0, 0)
+            light.shape, light.size, light.size_y = 'RECTANGLE', 3.34, 1.99
+            light.energy, light.color = (510, (1, .88, .75)) if mood == 'warm' else (640, (1, .95, .88))
+        source.rotation_euler = Vector(direction).to_track_quat('-Z', 'Y').to_euler()
+        yield
+    finally:
+        bpy.data.objects.remove(source, do_unlink=True)
+        bpy.data.lights.remove(light)
+        strength.default_value = previous_strength
+        if washer:
+            washer.data.energy = old_power
+        for lamp, hidden in visibility.items():
+            lamp.hide_render = hidden
+
+
 def render(mood):
     if only and mood != only:
         return
@@ -97,7 +145,8 @@ def render(mood):
     if mood == 'blue':
         scene.cycles.samples = 144
     try:
-        bpy.ops.render.render(write_still=True)
+        with window_lighting(mood):
+            bpy.ops.render.render(write_still=True)
     finally:
         scene.cycles.samples = samples
 
