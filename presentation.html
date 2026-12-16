@@ -20,9 +20,10 @@
   <symbol id="full" viewBox="0 0 24 24"><path d="M2 9V3h6m8 0h6v6m0 6v6h-6m-8 0H2v-6"/></symbol>
 </svg>
 <main id="deck" aria-label="제품시스템디자인 2조 최종 발표" tabindex="-1">
-  <div id="stages"></div>
+  <iframe id="demo" name="sai-feed" title="자동급식기 시연" tabindex="-1" inert></iframe>
+
   <section id="cover" class="opening" aria-label="사이, 고양이를 위한 모듈 가구">
-    <img class="hero" data-art="detail-warm" alt="나뭇결을 맞춘 고양이 숨숨집과 발판">
+    <img class="hero" src="assets/presentation/images/cover.jpg" alt="자동급식기부터 숨숨집, 발판, 높은 쉼터까지 이어진 모듈 가구">
     <div class="byline"><svg class="mark"><use href="#emblem"/></svg>제품시스템디자인 <b>2조</b></div>
     <div class="word">
       <h1 class="logo" aria-label="Sai">Sa<span>ı</span></h1>
@@ -31,61 +32,58 @@
     <div class="team">김민석　안영아　전경민</div>
   </section>
 
-  <section id="idea" class="split" aria-label="거실의 두 동선" hidden>
-    <img data-art="living-warm" alt="소파 앞을 비우고 벽면에 모듈을 모은 거실">
-    <article>
-      <span class="chapter">공간 설계</span>
-      <h2>거실의 두 동선</h2>
-      <p>소파에서 창가로 가는 길과<br>고양이가 오르내리는 길을<br>어떻게 나눌 수 있을까요?</p>
-    </article>
-  </section>
-
-  <section id="system" aria-label="모듈 가구의 구성" hidden>
-    <img data-art="window-blue" alt="벽 아래 숨숨집과 발판, 높은 쉼터, 급식기를 연결한 모습">
-    <article>
-      <span class="chapter">모듈 구성</span>
-      <h2>벽을 따라 난 길</h2>
-      <p>거실 한쪽 벽에 숨숨집을 놓고<br>그 위에 발판을 달았습니다.<br>고양이는 창가 쉼터까지 오르고<br>사람은 소파 앞을 지납니다.</p>
-    </article>
-    <div class="callout low">숨숨집</div>
+  <section id="system" aria-label="모듈 구성, 밥자리에서 높은 쉼터까지" hidden>
+    <img src="assets/presentation/images/lineup.jpg" alt="왼쪽부터 급식기, 낮은 통로와 숨숨집, 벽걸이 발판과 기둥 위 쉼터를 배치한 정면도">
+    <h2>밥자리에서 높은 쉼터까지</h2>
+    <p>벽의 폭과 고양이의 습성에 맞춰 필요한 모듈을 골라 배치합니다.</p>
+    <div class="callout feeder">자동급식기</div>
+    <div class="callout tunnel">통로</div>
+    <div class="callout den">숨숨집</div>
     <div class="callout ledge">벽걸이 발판</div>
     <div class="callout perch">높은 쉼터</div>
-    <div class="callout bowl">자동급식기</div>
   </section>
 
-  <section id="plan" class="space" data-apt="1" aria-label="아파트 평면도" hidden>
-    <h2>84㎡ 아파트</h2>
-    <div class="zone shared">거실</div>
-    <div class="zone private">고양이 방</div>
-  </section>
-  <section id="volume" class="space" data-apt="3" aria-label="아파트 입체 모형" hidden>
-    <h2>공간 모형</h2>
-  </section>
-  <section id="home" class="space" data-apt="overview" aria-label="아파트 전체 배치" hidden>
-    <h2>전체 배치</h2>
-  </section>
-  <section id="living" class="interior" data-apt="living" aria-label="거실" hidden>
-    <h2>소파 앞을 비운 거실</h2>
-  </section>
-  <section id="window" class="interior" data-apt="window" aria-label="창가에서 본 배치" hidden>
-    <h2>창가까지 이어지는 발판</h2>
-  </section>
-  <section id="room" class="interior" data-apt="room4" aria-label="룸 4, 고양이 전용 공간" hidden>
-    <h2>세 벽을 잇는 고양이 방</h2>
-  </section>
-  <section id="oak" class="interior study" data-apt="detail" data-style="warm" aria-label="우드, 낮은 단부터 높은 쉼터까지" hidden></section>
-  <section id="night" class="interior study" data-apt="detail" data-style="modern" aria-label="모던, 간격을 둔 수직 배치" hidden></section>
-  <section id="coast" class="interior study" data-apt="detail" data-style="blue" aria-label="지중해, 낮게 펼친 배치" hidden></section>
-  <div id="study" hidden>
-    <span class="chapter">모듈 조합</span><h2></h2><p></p>
-  </div>
-
-  <section id="feeding" class="split reverse" aria-label="급식기와 밥그릇" hidden>
-    <img data-art="detail-blue" alt="창가에 놓인 급식기와 분리형 밥그릇">
+  <section id="route" aria-label="모듈 배치 기준, 발판 사이 높이 차 35센티미터 이내" hidden>
+    <figure>
+      <img src="assets/presentation/images/route-study.jpg" alt="기둥 사이에 숨숨집과 계단, 해먹, 터널을 배치한 중간 발표 스케치">
+      <figcaption>초기 스케치　기둥에 거는 모듈</figcaption>
+    </figure>
     <article>
-      <span class="chapter">제품 설계</span>
+      <span class="chapter">모듈 배치 기준</span>
+      <h2>오르내리는 길</h2>
+      <p>발판을 좌우로 번갈아 놓아<br>고양이가 올라갔던 길을 따라<br>다시 내려올 수 있게 했습니다.</p>
+      <div class="height"><span>첫 발판 높이와 발판 사이 높이 차</span><strong>35</strong> cm 이내</div>
+    </article>
+  </section>
+
+  <section id="rest" aria-label="고양이가 선택하는 두 가지 휴식 공간" hidden>
+    <h2>숨을 곳과 내다볼 곳</h2>
+    <figure>
+      <img src="assets/presentation/images/nest.jpg" alt="작은 원형 입구가 있는 숨숨집과 아래로 열린 통로">
+      <figcaption><b>숨숨집</b>입구만 남기고 세 면을 막아 몸을 숨길 수 있습니다.</figcaption>
+    </figure>
+    <figure>
+      <img src="assets/presentation/images/perch.jpg" alt="발판 옆 높은 기둥에 올린 오목한 쿠션">
+      <figcaption><b>높은 쉼터</b>오목한 쿠션에 몸을 기대고 주변을 내다볼 수 있습니다.</figcaption>
+    </figure>
+  </section>
+
+  <section id="care" class="split" aria-label="체중과 머문 시간, 이동 순서를 기록하는 센서 확장안" hidden>
+    <img src="assets/presentation/images/macro.jpg" alt="숨숨집 위 패드와 둥근 목재 모서리를 확대한 모습">
+    <article>
+      <span class="chapter">센서 확장안</span>
+      <h2>어디서 얼마나<br>쉬었을까?</h2>
+      <p>숨숨집에 무게 센서를 달아<br>체중과 머문 시간을 기록하는<br>방식을 제안합니다.</p>
+      <p>발판에 압력 센서를 더하면<br>어떤 순서로 오르내렸는지도<br>확인할 수 있습니다.</p>
+    </article>
+  </section>
+
+  <section id="feeding" class="split reverse" aria-label="자동급식기와 분리형 밥그릇" hidden>
+    <img src="assets/presentation/images/feeder.jpg" alt="본체 앞쪽으로 밥그릇을 빼낸 상태">
+    <article>
+      <span class="chapter">자동급식기</span>
       <h2>매일 씻는 그릇</h2>
-      <p>사료가 든 본체는 그대로 두고<br>밥그릇만 꺼내 씻을 수 있도록<br>두 모듈을 분리했습니다.</p>
+      <p>사료가 든 본체를 옮기지 않고<br>밥그릇만 꺼내 씻을 수 있도록<br>두 모듈을 분리했습니다.</p>
     </article>
   </section>
 
@@ -108,21 +106,49 @@
     <article>
       <span class="chapter">소재와 마감</span>
       <h2>반투명 저장통</h2>
-      <p>뚜껑을 열지 않고도<br>남은 사료의 양을 확인하도록<br>저장통을 반투명하게 만들었습니다.</p>
+      <p>뚜껑을 열지 않고도<br>남은 사료의 양을 확인하도록<br>저장통에 반투명 소재를 썼습니다.</p>
     </article>
   </section>
-  <section id="parts" class="space" data-feed="3" aria-label="자동급식기 부품 전개도" hidden>
+  <section id="parts" data-feed="3" aria-label="자동급식기 부품 전개도" hidden>
     <h2>부품 전개도</h2>
-    <p>내부 구동부는 작동 원리를 보여 주는 설계 예시입니다.</p>
+    <p>모터가 기어를 통해 회전판을 돌리면 사료가 배출구를 따라 그릇으로 떨어집니다.<small>내부 구동부는 설계 예시입니다.</small></p>
   </section>
   <section id="meal" data-feed="4" aria-label="재조립과 급식 시연" hidden></section>
 
-  <section id="end" class="opening" aria-label="사이, 함께 쓰는 집" hidden>
-    <img class="hero" data-art="living-modern-night" alt="밤 조명이 켜진 거실과 고양이 가구">
+  <section id="oak" class="gallery" aria-label="우드 거실, 높은 쿠션에서 쉬는 고양이" hidden>
+    <figure>
+      <img src="assets/presentation/images/gpt-wood.jpg" alt="볕이 드는 오크색 거실에서 고양이가 가장 높은 쿠션에 눕고 앞발을 걸친 모습">
+      <figcaption>GPT</figcaption>
+    </figure>
+  </section>
+  <section id="night" class="gallery" aria-label="모던 거실, 자동급식기를 사용하는 고양이" hidden>
+    <figure>
+      <img src="assets/presentation/images/gpt-modern.jpg" alt="밤의 어두운 거실에서 크림색 고양이가 자동급식기 그릇에 고개를 숙여 사료를 먹는 모습">
+      <figcaption>GPT</figcaption>
+    </figure>
+  </section>
+  <section id="coast" class="gallery" aria-label="지중해 스타일 고양이 방, 등반과 휴식" hidden>
+    <figure>
+      <img src="assets/presentation/images/gpt-blue.jpg" alt="파란 발판을 딛고 오르는 고양이와 맞은편 기둥 위에서 잠든 고양이">
+      <figcaption>GPT</figcaption>
+    </figure>
+  </section>
+  <section id="pair" class="gallery" aria-label="두 거실에서 서로 다른 조합으로 설치한 제품" hidden>
+    <figure>
+      <img src="assets/presentation/images/claude-wide.jpg" alt="우드 패널 벽을 따라 길게 배치한 모듈과 오른쪽 쉼터의 고양이">
+      <figcaption>Claude</figcaption>
+    </figure>
+    <figure>
+      <img src="assets/presentation/images/claude-tall.jpg" alt="밥그릇 위로 해먹과 유리볼을 쌓고 왼쪽 쉼터에 고양이가 누운 모습">
+      <figcaption>Claude</figcaption>
+    </figure>
+  </section>
+
+  <section id="end" class="opening" aria-label="사이, 제품시스템디자인 2조" hidden>
     <div class="byline"><svg class="mark"><use href="#emblem"/></svg>제품시스템디자인 <b>2조</b></div>
     <div class="word">
       <h2 class="logo" aria-label="Sai">Sa<span>ı</span></h2>
-      <p>함께 쓰는 집, 각자의 길</p>
+      <p>고양이를 위한 모듈 가구</p>
     </div>
     <div class="team">김민석　안영아　전경민</div>
   </section>
