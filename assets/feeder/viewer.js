@@ -17,7 +17,7 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const v3=(x,y,z)=>new T.Vector3(x,y,z);
 const baseViews={iso:[-42,26],front:[0,0],side:[90,0],top:[0,90],rear:[180,0]};
 const stageNames=['도면','조립 모델','렌더','분해도'];
-let width,height,dpr,small,short,zoom=1,panX=0,panY=0;
+let width,height,zoom=1,panX=0,panY=0;
 let step=0,finish='warm',pose='iso',yaw=-42,pitch=26,spread=0,focus=-1;
 let mode='draft',wipe=null,movement=null,frameId=0,dirty=true;
 let dimensions=true,labels=true,bowlTrack=0;
@@ -113,7 +113,9 @@ const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     float line=mix(lineA,lineB,t);
     vec4 color=vec4(0.);
     if(line<.999){
-      color=finishColor(mix(texture2D(imageA,coord),texture2D(imageB,coord),t));
+      vec4 shaded=texture2D(imageA,coord);
+      if(sweep>0.)shaded=mix(shaded,texture2D(imageB,coord),t);
+      color=finishColor(shaded);
       if(center.a>0.&&color.a>.1){
         float occ=0.;
         float z=texture2D(depthMap,coord).x;
@@ -170,8 +172,7 @@ function capture(){
 }
 function resize(){
   width=container.clientWidth;height=container.clientHeight;
-  small=width<=760;short=height<=550;
-  dpr=Math.min(2.25,Math.max(1,Math.sqrt(3600000/(width*height))));
+  const dpr=Math.min(2.25,Math.max(1,Math.sqrt(3600000/(width*height))));
   renderer.setPixelRatio(dpr);renderer.setSize(width,height,false);
   renderer.getDrawingBufferSize(u.resolution.value);
   u.ratio.value=dpr;
@@ -183,49 +184,55 @@ function project(x,y,z){
   const p=v3(x,y,z).project(camera);
   return [(1+p.x)*width*.5,(1-p.y)*height*.5];
 }
+// Each part only translates after assembly. Cache its local bounds once,
+// then project the centre and half extents directly onto the camera axes.
+for(const layer of layers){
+  layer.bounds=layer.group.children.map(mesh=>{
+    mesh.updateMatrix();
+    if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+    const box=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrix);
+    return {mesh,center:box.getCenter(v3()),half:box.getSize(v3()).multiplyScalar(.5)};
+  });
+}
 let screenScale,productBounds;
 function arrange(){
   const rotation=rad(yaw),tilt=rad(pitch);
   const c=Math.cos(rotation),s=Math.sin(rotation),h=Math.cos(tilt),v=Math.sin(tilt);
   const right=v3(c,0,-s),up=v3(-s*v,h,-c*v),front=v3(s*h,v,c*h);
-  const top=short?39:small?112:78,bottom=short?73:small?125:116;
-  const area=height-top-bottom;
-  const mobile=small&&!short;
+  const top=78,bottom=116,area=height-top-bottom;
   const box=new T.Box2(),partBox=new T.Box2();
-  const q=new T.Vector2(),p=v3(0,0,0),bound=new T.Box3();
+  const min=new T.Vector2(),max=new T.Vector2(),p=v3();
+  const absC=Math.abs(c),absS=Math.abs(s);
   for(const l of layers){
     l.group.position.set(l.bowl?bowlTrack:0,l.lift*spread,l.bowl?spread*262:0);
-    for(const mesh of l.group.children){
-      const g=mesh.geometry;
-      if(mesh.userData.lift)mesh.position.y=mesh.userData.startY+spread*mesh.userData.lift;
-      if(!g.boundingBox)g.computeBoundingBox();
-      mesh.updateMatrix();
-      bound.copy(g.boundingBox).applyMatrix4(mesh.matrix).translate(l.group.position);
-      for(let i=0;i<8;i++){
-        p.set((i&1?bound.max:bound.min).x,(i&2?bound.max:bound.min).y,(i&4?bound.max:bound.min).z);
-        q.set(p.dot(right),p.dot(up));
-        box.expandByPoint(q);
-        if(l===layers[focus])partBox.expandByPoint(q);
+    for(const {mesh,center,half} of l.bounds){
+      p.addVectors(center,l.group.position);
+      if(mesh.userData.lift){
+        const lift=spread*mesh.userData.lift;
+        mesh.position.y=mesh.userData.startY+lift;
+        p.y+=lift;
       }
+      const x=p.dot(right),y=p.dot(up);
+      const dx=absC*half.x+absS*half.z,dy=v*(absS*half.x+absC*half.z)+h*half.y;
+      min.set(x-dx,y-dy);max.set(x+dx,y+dy);
+      box.expandByPoint(min).expandByPoint(max);
+      if(l===layers[focus])partBox.expandByPoint(min).expandByPoint(max);
     }
   }
   const center=box.getCenter(new T.Vector2()),size=box.getSize(new T.Vector2());
-  const usableW=width-(mobile?mix(86,width<=485?126:187,spread):short?156:208);
-  const usableH=Math.max(140,area-(mobile?36:short?22:62)*(1-spread));
+  const usableW=Math.max(140,width-208),usableH=Math.max(140,area-62*(1-spread));
   screenScale=Math.min(usableW/size.x,usableH/size.y)*zoom;
   let x=width*.5+panX,y=top+area*.5+panY;
-  const baseShift=mobile?(pitch>58?-6:7):6;
-  const columnShift=mobile?0:clamp((c*bowlTrack-s*(190+bowlOffset.z))*.5*screenScale,-width*.075,width*.075);
-  x+=mix(baseShift,columnShift,spread);
-  y-=mix(mobile?10:9,0,spread);
+  const columnShift=clamp((c*bowlTrack-s*(190+bowlOffset.z))*.5*screenScale,-width*.075,width*.075);
+  x+=mix(6,columnShift,spread);
+  y-=9*(1-spread);
   if(focus!==-1){
     const bounds=partBox.getSize(new T.Vector2());
     const fc=partBox.getCenter(new T.Vector2());
     center.copy(fc);
-    const space=mobile?Math.max(110,info.offsetTop-130):area*.60;
-    screenScale=Math.min((mobile?width*.72:width*.39)/bounds.x,space/bounds.y)*zoom;
-    x=(mobile ? .5 : .38)*width+panX;
-    y=(mobile?(info.offsetTop+80)*.5:height*.5)+panY;
+    screenScale=Math.min(width*.39/bounds.x,area*.60/bounds.y)*zoom;
+    x=.38*width+panX;
+    y=height*.5+panY;
   }
   const halfW=width/(2*screenScale),halfH=height/(2*screenScale);
   const target=right.clone().multiplyScalar(center.x+(width/2-x)/screenScale)
@@ -264,7 +271,7 @@ function measure(a,b,normal,distance,caption){
   const dx=(x2-x)/len,dy=(y2-y)/len,nx=-dy*normal,ny=dx*normal;
   const ax=x+nx*distance,ay=y+ny*distance,bx=x2+nx*distance,by=y2+ny*distance;
   const angle=Math.atan2(dy,dx)*180/Math.PI;
-  const font=small||short?11:14;
+  const font=14;
   const arrow=(x,y,s)=>`<path fill="currentColor" stroke="none" d="M${x} ${y}l${dx*s*8+nx*2.15} ${dy*s*8+ny*2.15}l${-nx*4.3} ${-ny*4.3}Z"/>`;
   return `<g color="#3968bb" stroke="currentColor" stroke-width="1" fill="none">
     <path opacity=".74" d="M${x+nx*4} ${y+ny*4}L${ax+nx*6} ${ay+ny*6}M${x2+nx*4} ${y2+ny*4}L${bx+nx*6} ${by+ny*6}"/>
@@ -326,7 +333,7 @@ function measurements(){
   const dx=Math.sin(rad(yaw)),dz=Math.cos(rad(yaw));
   const leftX=dz>=0?-95:95,nearX=dx>=0?95:-95,farX=-nearX;
   const front=dz>=0?190:-190,back=-front;
-  const distance=small?20:short?17:32;
+  const distance=32;
   const top=pitch>58;
   const at=(x,z)=>project(x,0,z);
   let lines=construction();
@@ -334,7 +341,7 @@ function measurements(){
     const z=dx<0? -190:190;
     lines+=measure(at(leftX,z),project(leftX,331.1,z),-1,distance,'331.1');
   }
-  if(!top&&dx<-.28&&dz>.35&&width>600){
+  if(!top&&dx<-.28&&dz>.35){
     lines+=measure(project(95,171.1,0),project(95,321.1,0),1,distance,'150');
   }
   const corner=at(nearX,front);
@@ -370,7 +377,7 @@ function annotations(){
   let lines=dimensions&&step===0?measurements():'';
   if(visible){
     const tracks=[[],[]];
-    const gap=short?22:small?37:45;
+    const gap=45;
     layers.forEach((l,i)=>{
       const [x0,y0,z0]=l.anchor;
       const [x,y]=project(x0+l.group.position.x,y0+7+l.group.position.y,z0+(l.bowl?95:-95)+l.group.position.z);
@@ -380,15 +387,15 @@ function annotations(){
     });
     for(const track of tracks){
       track.sort((a,b)=>a.y-b.y);
-      let previous=short?68:small?85:89;
+      let previous=89;
       for(const a of track){a.ty=Math.max(previous,a.y);previous=a.ty+gap}
-      previous=height-(short?68:small?140:113);
+      previous=height-113;
       for(const a of track.reverse()){
         a.ty=Math.min(previous,a.ty);previous=a.ty-gap;
         const {x,y,ty,west,i}=a;
         const el=layerControls[i],sign=west?-1:1;
         el.hidden=false;
-        const offset=short?Math.min(width*.25,164):small?width*.4:Math.min(width*.5-141,Math.max(225,screenScale*405));
+        const offset=Math.min(width*.5-141,Math.max(225,screenScale*405));
         const out=width*.5+sign*offset;
         const tx=west?Math.max(el.offsetWidth+8,out):Math.min(width-el.offsetWidth-8,out);
         el.hidden=y<25||y>height-35||x<10||x>width-10;
@@ -572,34 +579,28 @@ window.addEventListener('keydown',e=>{
   if(e.key==='-')setZoom(zoom-.2);
   if(e.key==='0')reset();
 });
-const pointers=new Map();
-function distance(){
-  const [a,b]=[...pointers.values()];
-  return Math.hypot(a.x-b.x,a.y-b.y);
-}
+let drag=null;
 canvas.addEventListener('pointerdown',e=>{
+  if(drag||(e.button!==0&&e.button!==2))return;
   canvas.setPointerCapture(e.pointerId);
-  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY};
 });
 canvas.addEventListener('pointermove',e=>{
-  const a=pointers.get(e.pointerId);
-  if(!a)return;
-  const dx=e.clientX-a.x,dy=e.clientY-a.y;
-  const before=pointers.size===2?distance():0;
-  a.x=e.clientX;a.y=e.clientY;
+  if(drag?.id!==e.pointerId)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  drag.x=e.clientX;drag.y=e.clientY;
   if(movement&&movement.startSpread!==movement.endSpread)return;
   movement=null;
-  if(before||e.shiftKey||e.buttons===2){
-    if(before)setZoom(zoom*distance()/before);
-    panX=clamp(panX+dx*(before ? .5 : 1),-width*.42,width*.42);
-    panY=clamp(panY+dy*(before ? .5 : 1),-height*.4,height*.4);
+  if(e.shiftKey||e.buttons===2){
+    panX=clamp(panX+dx,-width*.42,width*.42);
+    panY=clamp(panY+dy,-height*.4,height*.4);
   }else{
     yaw+=dx*.35;pitch=clamp(pitch+dy*.31,0,step===3?55:90);
     pose='free';updatePose();
   }
   invalidate();
 });
-canvas.addEventListener('lostpointercapture',e=>pointers.delete(e.pointerId));
+canvas.addEventListener('lostpointercapture',()=>{drag=null});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{
   e.preventDefault();setZoom(zoom*Math.exp(-e.deltaY*(e.deltaMode ? .05 : .0018)));
