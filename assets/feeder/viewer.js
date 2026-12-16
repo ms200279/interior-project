@@ -141,7 +141,7 @@ const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     }
     if(line>.001){
       vec4 printColor=draft();
-      ${stage?'printColor.rgb=mix(vec3(.063,.184,.169),vec3(.961,.953,.933),smoothstep(.15,1.,printColor.g));':''}
+      ${stage?'printColor.rgb=mix(vec3(.141,.122,.110),vec3(.953,.945,.933),smoothstep(.15,1.,printColor.g));':''}
       color=mix(color,printColor,line);
     }
     if(color.a<.999){

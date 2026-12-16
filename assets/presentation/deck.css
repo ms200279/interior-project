@@ -1,7 +1,7 @@
 :root {
-  --ink:#102f2b;
-  --ivory:#f5f3ee;
-  --clay:#b44a2a;
+  --ink:#241f1c;
+  --ivory:#f3f1ee;
+  --clay:#82654c;
   font-family:"Helvetica Neue","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
   background:var(--ink);
   color:var(--ink);
@@ -28,25 +28,31 @@ iframe.loaded ~ section .still,iframe:not(.loaded) ~ #finishes {display:none}
 section {pointer-events:none;overflow:hidden}
 img {display:block;width:100%;height:100%;object-fit:cover}
 .opening,.split {background:var(--ivory)}
-.opening .hero,.split img {position:absolute;top:0;width:61%}
-.hero,.reverse img {right:0}
-.byline,.team,.word {position:absolute;left:5cqw}
-.byline {top:5.3cqw;display:flex;align-items:center;gap:1.1cqw;font-size:1.55cqw;font-weight:660;letter-spacing:-.035em}
-.byline b {font-weight:600;border-left:.1cqw solid;padding-left:1.1cqw}
-.mark {width:3.3cqw;height:2.9cqw;margin-right:.4cqw}
-.team {bottom:5.3cqw;font-size:1.75cqw;font-weight:560}
-.word {top:47%;transform:translateY(-50%)}
-.logo {font:400 21.8cqw/.98 "Times New Roman",serif;letter-spacing:-.052em;margin-left:-.053em}
-.logo span {position:relative}
-.logo span::after {
-  content:"";position:absolute;background:var(--clay);border-radius:50%;
-  width:.105em;height:.105em;left:.087em;bottom:.70em;
-}
-.word p {font-size:2.26cqw;letter-spacing:-.055em;font-weight:650;margin-top:.95cqw}
-#end,.split:not(.reverse),#route article {background:var(--ink);color:var(--ivory)}
-#end .word {left:50%;top:47%;translate:-50% 0;text-align:center}
-#end .logo {font-size:24cqw}
-#end .team {left:auto;right:5cqw}
+.split img {position:absolute;top:0;width:61%}
+.reverse img {right:0}
+.split:not(.reverse),#route article {background:var(--ink);color:var(--ivory)}
+/* Keep the two-tone title artwork and the lower caption band of the midterm catalog. */
+
+#cover .hero {position:absolute;left:3.35cqw;top:3.15cqw;width:93.3cqw;height:37.4cqw}
+.word,.team,.tagline {position:absolute}
+#cover .word {left:2.65cqw;top:44cqw;width:28.6cqw}
+.word img {height:auto}
+.word p,.folio {font:500 1.05cqw/1.2 Georgia,"Times New Roman",serif;letter-spacing:.13em;text-transform:uppercase}
+.word p {margin:.9cqw 0 0 .79cqw}
+.team,.tagline {top:44.8cqw;font-size:1.65cqw;line-height:1.62;font-weight:530;letter-spacing:-.035em}
+.tagline {left:39.7cqw}
+#cover .team {left:74.7cqw}
+#end .word {width:49%;left:25.5%;top:38%;text-align:center}
+#end .word p {margin:1.8cqw 0 0;letter-spacing:.18em;font-size:1.38cqw}
+#end .team {width:100%;text-align:center;font-size:1.57cqw}
+#cmf {padding:4.1cqw 5cqw 0}
+#cmf h2 {font-size:3.45cqw;line-height:1.22;letter-spacing:-.06em;font-weight:680}
+.folio {position:absolute;top:5.6cqw;right:5cqw;font-size:1.5cqw}
+.samples {margin-top:2.75cqw;display:grid;grid-template-columns:repeat(3,1fr);gap:1.3cqw}
+.samples img {height:22.6cqw}
+.samples figcaption {margin-top:1.52cqw;font-size:1.63cqw;font-weight:470}
+.samples b {display:block;font-size:2.1cqw;margin-bottom:.58cqw;letter-spacing:-.05em}
+#cmf p {margin-top:2.7cqw;border-top:1px solid var(--clay);padding-top:1.65cqw;font-size:1.68cqw;line-height:1.6;font-weight:500}
 article {position:absolute;left:65%;width:32%;top:48%;transform:translateY(-50%)}
 article h2,#system h2,#rest h2 {font-size:4.05cqw;font-weight:680;line-height:1.22;letter-spacing:-.06em}
 article p,#system p {font-size:1.8cqw;line-height:1.65;font-weight:470;margin-top:2.1cqw;letter-spacing:-.04em}
@@ -115,14 +121,14 @@ nav svg {width:2.36cqw;fill:none;stroke:currentColor;stroke-width:2}
 #deck:is([data-scene=cover],[data-scene=end]) nav {gap:.7cqw}
 #deck:is([data-scene=cover],[data-scene=end]) #page,#deck[data-scene=cover] #prev,#deck[data-scene=end] #next {display:none}
 #deck[data-scene=parts] nav {top:1.6cqw;bottom:auto}
-#deck[data-scene=end] nav {right:auto;left:5cqw;bottom:5cqw;color:var(--ivory);background:transparent;padding:0}
+#deck:is([data-scene=end],[data-scene=cover]) nav {background:transparent;bottom:.4cqw}
 #deck.idle nav:not(:focus-within) {opacity:0;pointer-events:none}
 #deck.idle {cursor:none}
 #announcement {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 @media(prefers-reduced-motion:no-preference) {
   .callout {animation:reveal .52s .3s both}
-  .opening .word,article,#rest figcaption,#system h2,#system p,#parts h2 {animation:arrive .55s cubic-bezier(.22,.7,.32,1) both}
-  .hero,.split img,#rest img {animation:reveal .56s both}
+  article,#rest figcaption,#system h2,#system p,#parts h2 {animation:arrive .55s cubic-bezier(.22,.7,.32,1) both}
+  .hero,.opening .word,.split img,#rest img,.samples {animation:reveal .56s both}
   .gallery figure {animation:uncover .65s cubic-bezier(.22,.7,.32,1) both}
   @keyframes arrive {from{opacity:0;transform:translateY(1cqw) var(--offset,translateY(-50%))}}
   #route article,#rest figcaption,#system h2,#system p,#parts h2 {--offset:translateY(0)}

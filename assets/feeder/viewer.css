@@ -104,7 +104,7 @@ header{z-index:3}
 #info:not([hidden])~.axis{opacity:0}
 
 /* The presentation supplies its own captions and navigation. */
-.sai {--ink:#102f2b;--accent:#b44a2a;--paper:#f5f3ee}
+.sai {--ink:#241f1c;--accent:#82654c;--paper:#f3f1ee}
 .sai #viewport :is(header,nav,.axis,.zoom,#materials){display:none}
 .sai body #viewport,.sai #paper{background:var(--paper)}
 .sai #planInk,.sai #planInk path,.sai #diagram path,.sai #guides path{stroke:var(--ink)}
