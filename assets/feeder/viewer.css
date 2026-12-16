@@ -102,3 +102,22 @@ header{z-index:3}
 #info{z-index:2}
 #info~.axis{transition:opacity .18s}
 #info:not([hidden])~.axis{opacity:0}
+
+/* The presentation supplies its own captions and navigation. */
+.sai {--ink:#102f2b;--accent:#b44a2a;--paper:#f5f3ee}
+.sai #viewport :is(header,nav,.axis,.zoom,#materials){display:none}
+.sai body #viewport,.sai #paper{background:var(--paper)}
+.sai #planInk,.sai #planInk path,.sai #diagram path,.sai #guides path{stroke:var(--ink)}
+.sai :is(#diagram,#guides) :is(circle,text){fill:var(--ink)}
+.sai #diagram text{font-size:1.45vw;font-weight:600}
+.sai #diagram g{color:var(--ink)}
+.sai #diagram text{stroke:var(--paper)}
+.sai button:focus-visible{outline-color:var(--accent)}
+.sai .part{font-size:1.55vw;color:var(--ink);font-weight:600;gap:.7vw;padding:.35vw}
+.sai .part b{font-family:inherit;font-size:1.2vw;font-weight:600;color:var(--accent);background:transparent;border:0;width:1.75vw}
+.sai .part em{display:none}
+.sai .part:hover{color:var(--accent)}
+.sai #info{background:var(--paper);border:0;box-shadow:none;width:32vw;border-radius:0}
+.sai #info h2{font-size:2.65vw}
+.sai #info p{font-size:1.65vw;color:var(--ink)}
+.sai #info :is(footer,small,span){font-size:1.42vw;color:var(--ink)}

@@ -14,6 +14,8 @@ const {layers,pieces}=await makeFeeder(T,scene);
 const bowlOffset=layers.find(l=>l.bowl).group.position;
 const key=makeStudio(T,renderer,scene),finishes=makeFinishes(T);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const stage=window.saiStage;
+let dockStart=null,dockDistance=0;
 const v3=(x,y,z)=>new T.Vector3(x,y,z);
 const baseViews={iso:[-42,26],front:[0,0],side:[90,0],top:[0,90],rear:[180,0]};
 const stageNames=['도면','조립 모델','렌더','분해도','재조립'];
@@ -137,7 +139,11 @@ const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
         color.rgb*=1.-occ*.065;
       }
     }
-    if(line>.001)color=mix(color,draft(),line);
+    if(line>.001){
+      vec4 printColor=draft();
+      ${stage?'printColor.rgb=mix(vec3(.063,.184,.169),vec3(.961,.953,.933),smoothstep(.15,1.,printColor.g));':''}
+      color=mix(color,printColor,line);
+    }
     if(color.a<.999){
       float s=max(shadow(ground.xy),shadow(ground.zw))*(1.-.78*line)*max(0.,1.-.58*opening);
       float alpha=color.a+s*(1.-color.a);
@@ -203,7 +209,7 @@ function arrange(){
   const rotation=rad(yaw),tilt=rad(pitch);
   const c=Math.cos(rotation),s=Math.sin(rotation),h=Math.cos(tilt),v=Math.sin(tilt);
   const right=v3(c,0,-s),up=v3(-s*v,h,-c*v),front=v3(s*h,v,c*h);
-  const top=78,bottom=116,area=height-top-bottom;
+  const top=stage?height*.07:78,bottom=stage?height*.07:116,area=height-top-bottom;
   const box=new T.Box2(),partBox=new T.Box2();
   const min=new T.Vector2(),max=new T.Vector2(),p=v3();
   const absC=Math.abs(c),absS=Math.abs(s);
@@ -214,7 +220,7 @@ function arrange(){
   for(const l of layers){
     const delay=.04+.23*l.lift/maxLift;
     const separation=spread*(1-smooth((assembly-delay)/.62));
-    l.group.position.set(l.bowl?bowlTrack:0,l.lift*separation,l.bowl?dock*262:0);
+    l.group.position.set(l.bowl?bowlTrack:0,l.lift*separation,l.bowl?dock*262+dockDistance:0);
     for(const {mesh,center,half} of l.bounds){
       p.addVectors(center,l.group.position);
       if(mesh.userData.lift){
@@ -234,6 +240,11 @@ function arrange(){
   const usableH=Math.max(140,mix(area-62*(1-spread),height*.81,closing));
   screenScale=Math.min(usableW/size.x,usableH/size.y)*zoom;
   let x=width*.5+panX,y=top+area*.5+panY;
+  if(stage){
+    const side=(1-spread)*(1-closing);
+    x+=width*.177*side;
+    screenScale=Math.min(screenScale,(width*(1-.51*side)-72)/size.x*zoom);
+  }
   const columnShift=clamp((c*bowlTrack-s*(190+bowlOffset.z))*.5*screenScale,-width*.075,width*.075);
   x+=mix(6,columnShift,spread)*(1-closing);
   y=mix(y-9*(1-spread),height*.5,closing);
@@ -429,7 +440,7 @@ function annotations(){
   let lines=dimensions&&step===0?measurements():'';
   if(visible){
     const tracks=[[],[]];
-    const gap=45;
+    const gap=stage?height*.069:45;
     layers.forEach((l,i)=>{
       const [x0,y0,z0]=l.anchor;
       const [x,y]=project(x0+l.group.position.x,y0+7+l.group.position.y,z0+(l.bowl?95:-95)+l.group.position.z);
@@ -439,15 +450,15 @@ function annotations(){
     });
     for(const track of tracks){
       track.sort((a,b)=>a.y-b.y);
-      let previous=89;
+      let previous=stage?height*.10:89;
       for(const a of track){a.ty=Math.max(previous,a.y);previous=a.ty+gap}
-      previous=height-113;
+      previous=stage?height*.89:height-113;
       for(const a of track.reverse()){
         a.ty=Math.min(previous,a.ty);previous=a.ty-gap;
         const {x,y,ty,west,i}=a;
         const el=layerControls[i],sign=west?-1:1;
         el.hidden=false;
-        const offset=Math.min(width*.5-141,Math.max(225,screenScale*405));
+        const offset=stage?width*.235:Math.min(width*.5-141,Math.max(225,screenScale*405));
         const out=width*.5+sign*offset;
         const tx=west?Math.max(el.offsetWidth+8,out):Math.min(width-el.offsetWidth-8,out);
         el.hidden=y<25||y>height-35||x<10||x>width-10;
@@ -469,6 +480,13 @@ function invalidate(){
 }
 function frame(now){
   frameId=0;
+  if(dockStart!==null){
+    // Pull the bowl forward and return it to the magnetic stop.
+    const t=(now-dockStart)/1000;
+    dockDistance=110*(smooth((t-.65)/.86)-smooth((t-2.03)/.63));
+    if(t>=2.66)dockStart=null;
+    dirty=shadowDirty=true;
+  }
   if(movement){
     const m=movement;
     const p=reduce.matches?1:clamp((now-m.time)/m.duration);
@@ -523,7 +541,7 @@ function frame(now){
   renderer.render(quadScene,screenCamera);
   if(step===4)feeding.draw(renderer,camera);
   if(wipe&&p===1)wipe=null;
-  if(wipe||movement||feedStart!==null)request();
+  if(wipe||movement||feedStart!==null||dockStart!==null)request();
 }
 function cameraTo(name,duration=570){
   stopPlan();
@@ -695,7 +713,7 @@ window.addEventListener('keydown',e=>{
   if(e.key==='0')reset();
 });
 let drag=null;
-canvas.addEventListener('click',()=>{if(step===4)moveTo(3)});
+canvas.addEventListener('click',()=>{if(!stage&&step===4)moveTo(3)});
 canvas.addEventListener('pointerdown',e=>{
   if(step===4||drag||(e.button!==0&&e.button!==2))return;
   stopPlan();
@@ -726,7 +744,25 @@ canvas.addEventListener('wheel',e=>{
 canvas.addEventListener('dblclick',()=>{if(step!==4)reset()});
 canvas.addEventListener('webglcontextrestored',()=>{shadowDirty=true;invalidate()});
 window.addEventListener('resize',resize);
-buildLabels();updateUI();updatePose();resize();startPlan();
+buildLabels();updateUI();updatePose();resize();
+if(stage){
+  const stopDock=()=>{
+    dockStart=null;
+    if(dockDistance){dockDistance=0;shadowDirty=true;invalidate()}
+  };
+  stage.connect(({feed,mood})=>{
+    const next=Number(feed);
+    if(!Number.isInteger(next)||next<0||next>4||!['warm','modern','blue'].includes(mood))return;
+    stopDock();
+    moveTo(next,mood);
+    if(next===0)startPlan();
+    if(next===1&&!reduce.matches){dockStart=performance.now();request()}
+  },()=>{
+    stopDock();
+    stopPlan();
+    if(step===4)moveTo(3);
+  });
+}else startPlan();
 $('#status').hidden=true;
 })().catch(error=>{
   console.error(error);
