@@ -515,7 +515,10 @@ function frame(now){
     yaw=mix(baseViews.iso[0],feeding.yaw,mealFrame);
     pitch=mix(baseViews.iso[1],feeding.pitch,mealFrame);
     if(feeding.update(time))shadowDirty=dirty=true;
-    if(time===feeding.duration)feedStart=null;
+    if(time===feeding.duration){
+      feedStart=null;
+      stage?.notify('meal-end');
+    }
   }
   if(dirty){
     arrange();capture();

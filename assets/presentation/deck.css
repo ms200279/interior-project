@@ -23,7 +23,14 @@ iframe {visibility:hidden;background:var(--ivory)}
 iframe.active.loaded {visibility:visible}
 /* Projector PCs can disable graphics acceleration. Keep the matching still
    underneath each chapter until the live viewer reports that it is ready. */
-iframe.loaded ~ section .still,iframe:not(.loaded) ~ #finishes {display:none}
+#demo.loaded ~ [data-feed] .still,#apt.loaded ~ [data-apt] .still,
+#demo:not(.loaded) ~ #finishes:not(.backup) {display:none}
+[data-apt]::after {
+  content:"GPT";position:absolute;left:2.6cqw;bottom:2.15cqw;
+  font-size:1.17cqw;font-weight:640;letter-spacing:.045em;
+  color:var(--ink);background:var(--ivory);padding:.34cqw .62cqw;
+}
+#finishes.backup {top:1.6cqw;left:2.6cqw;background:var(--ivory);padding:0 1.25cqw}
 .still {position:absolute;inset:0;object-fit:contain}
 section {pointer-events:none;overflow:hidden}
 img {display:block;width:100%;height:100%;object-fit:cover}
@@ -96,10 +103,10 @@ dd {font-weight:650}
 .gallery {display:flex;gap:.5cqw;background:var(--ivory)}
 .gallery figure {flex:1;min-width:0;position:relative}
 .gallery figcaption {position:absolute;left:2.6cqw;top:2.15cqw;font-size:1.3cqw;letter-spacing:.045em;font-weight:640;color:var(--ivory)}
-#coast figcaption {color:var(--ink)}
 #pair figcaption {top:5.2cqw}
 #pair figure:first-child figcaption {left:6.2cqw;color:var(--ink)}
-#night img {object-position:center 12%}
+#use .still {object-fit:cover;object-position:center bottom}
+#use .still[data-mood=modern] {object-position:center 12%}
 #pair img {object-position:50% 62%}
 #finishes {position:absolute;display:flex;align-items:center;left:5.2cqw;bottom:9.2cqw;gap:2.3cqw;height:3.9cqw;font-size:1.55cqw;font-weight:600}
 #finishes button {height:100%;position:relative;letter-spacing:-.04em}

@@ -4,6 +4,7 @@ if(parent!==window && ['sai-apt','sai-feed'].includes(window.name)){
   document.documentElement.classList.add('sai');
   const notify=(sai,key)=>parent.postMessage({sai,key},'*');
   window.saiStage = {
+    notify,
     pack:location.href==='about:srcdoc' ? parent.saiPack : null,
     connect(show,pause){
       addEventListener('message',event=>{
@@ -23,10 +24,15 @@ if(parent!==window && ['sai-apt','sai-feed'].includes(window.name)){
     e.stopImmediatePropagation();
     if(!e.repeat) notify('key',e.key);
   },true);
-  let last=-100;
+  const root=document.documentElement;
+  root.classList.add('idle');
+  let last=-100,idleTimer;
   addEventListener('pointermove',()=>{
     if(performance.now()-last<100) return;
     last=performance.now();
+    root.classList.remove('idle');
+    clearTimeout(idleTimer);
+    idleTimer=setTimeout(()=>root.classList.add('idle'),2400);
     notify('pointer');
   });
 }

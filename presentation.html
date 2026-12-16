@@ -14,6 +14,7 @@
 </svg>
 <main id="deck" aria-label="제품시스템디자인 2조 최종 발표" tabindex="-1">
   <iframe id="demo" name="sai-feed" title="자동급식기 시연" tabindex="-1" inert></iframe>
+  <iframe id="apt" name="sai-apt" title="아파트 평면도와 실내 시점" tabindex="-1" inert></iframe>
 
   <section id="cover" class="opening" aria-label="catalog, 고양이를 위한 모듈 가구">
     <img class="hero" src="assets/presentation/images/catalog.jpg" alt="오크색 자동급식기와 숨숨집, 발판, 높은 쉼터를 연결한 모듈 가구">
@@ -134,23 +135,14 @@
     <img class="still" src="assets/presentation/images/still-4.jpg" alt="급식기에서 나온 사료 위로 고개를 숙인 고양이">
   </section>
 
-  <section id="oak" class="gallery" aria-label="우드 거실, 높은 쿠션에서 쉬는 고양이" hidden>
-    <figure>
-      <img src="assets/presentation/images/gpt-wood.jpg" alt="볕이 드는 오크색 거실에서 고양이가 가장 높은 쿠션에 눕고 앞발을 걸친 모습">
-      <figcaption>GPT</figcaption>
-    </figure>
+  <section id="plan" data-apt="1" aria-label="아파트 평면도" hidden></section>
+  <section id="tilt" data-apt="2" aria-label="아파트 투시도" hidden></section>
+  <section id="model" data-apt="3" aria-label="벽과 가구의 입체 모델" hidden></section>
+  <section id="home" data-apt="overview" aria-label="아파트 전체 렌더와 실내 시점 선택" hidden>
+    <img class="still" alt="위에서 바라본 아파트 전체">
   </section>
-  <section id="night" class="gallery" aria-label="모던 거실, 자동급식기를 사용하는 고양이" hidden>
-    <figure>
-      <img src="assets/presentation/images/gpt-modern.jpg" alt="밤의 어두운 거실에서 크림색 고양이가 자동급식기 그릇에 고개를 숙여 사료를 먹는 모습">
-      <figcaption>GPT</figcaption>
-    </figure>
-  </section>
-  <section id="coast" class="gallery" aria-label="지중해 스타일 고양이 방, 등반과 휴식" hidden>
-    <figure>
-      <img src="assets/presentation/images/gpt-blue.jpg" alt="파란 발판을 딛고 오르는 고양이와 맞은편 기둥 위에서 잠든 고양이">
-      <figcaption>GPT</figcaption>
-    </figure>
+  <section id="use" data-apt="use" aria-label="공간별 고양이의 모듈 사용 모습" hidden>
+    <img class="still" alt="고양이가 가구 모듈을 사용하는 장면">
   </section>
   <section id="pair" class="gallery" aria-label="두 거실에서 서로 다른 조합으로 설치한 제품" hidden>
     <figure>

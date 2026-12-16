@@ -10,10 +10,16 @@
 #render-photos img.room4{object-position:center bottom}
 #render-photos img.overview{object-fit:contain;background:#f5f3ee}
 #render-photos .reveal{animation:living-wipe var(--reveal-time,2s) ease-in-out both}
-.sai :is(#render-controls,#minimap,footer){display:none}
-.sai #render-photos:has(img.detail){background:#102f2b}
-.sai #render-photos img.detail{object-fit:contain;left:31%;width:69%}
-.sai #render-photos img[data-mood=modern]:not(.overview){filter:brightness(1.24)}
+.sai footer{display:none}
+.sai #render-controls button{font-size:1.24vw;padding:.55vw 1.04vw}
+.sai #minimap{width:17vw;transition:opacity .25s}
+.sai.idle #render-photos:has(img:not(.overview)) ~ #minimap:not(:has(:focus-visible)){opacity:0!important;pointer-events:none}
+.sai.idle #minimap button{pointer-events:inherit}
+.sai .view-picker button{font-size:1.1vw}
+.sai #render-controls button[aria-pressed=true],.sai .view-picker button[aria-pressed=true]{background:#241f1c;border-color:#241f1c}
+.sai .orb::before{background:#241f1c}
+.sai .orb[aria-pressed=true]::before{background:#82654c}
+.sai #render-photos img.detail{object-position:center 12%}
 @keyframes living-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 </style><body><div id="render-photos"></div><nav id="render-controls" aria-label="실사 렌더 스타일" hidden><button type="button" data-render="warm" aria-pressed="false">따뜻한 우드</button><button type="button" data-render="modern" aria-pressed="false">차분한 모던</button><button type="button" data-render="blue" aria-pressed="false">블루 포인트</button></nav><nav id="minimap" aria-label="도면과 고정 시점" hidden><div class="map-floor"><canvas id="plan" width="600" height="400" role="img" aria-label="아파트 평면도"></canvas><button class="orb" id="living-view" aria-label="룸 1 앞에서 거실 보기" title="룸 1 앞 · 거실" aria-pressed="false"></button><button class="orb" id="room4-view" aria-label="룸 4 앞에서 룸 4 보기" title="룸 4 앞 · 룸 4" aria-pressed="false"></button></div><div class="view-picker"><button id="detail-view" aria-pressed="false">제품 상세</button><button id="window-view" aria-pressed="false">창가에서 보기</button></div></nav><footer><nav aria-label="화면 이동"><button id="prev" aria-label="이전">←</button><button id="next" aria-label="다음">→</button></nav></footer><div id="msg"></div><script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
@@ -222,12 +228,21 @@ for(const view of viewpoints){
     map.beginPath();map.arc(mapX(view.position.x),mapY(view.position.z),5,0,2*Math.PI);
     map.fillStyle='#375b49';map.fill();
   }
-  view.button.onclick=()=>selectView(active===view?null:view);
+  view.button.onclick=()=>{
+    followUsage=false;
+    selectView(active===view?null:view);
+  };
 }
+let followUsage=false;
 let step=0,phase=0,from=0,start=0,active=null,flight=null;
 const prev=document.getElementById('prev'),next=document.getElementById('next');
 const renderControls=document.getElementById('render-controls');
 const renderButtons=Array.from(renderControls.querySelectorAll('button'));
+if(stage){
+  for(const button of renderButtons){
+    button.textContent={warm:'우드',modern:'모던',blue:'지중해'}[button.dataset.render];
+  }
+}
 // Wall geometry is built in horizontal slices. World coordinates keep the
 // paper grain continuous across the joints and around the window headers.
 function wallpaper(color, woven){
@@ -529,7 +544,9 @@ for(const button of renderButtons){
   button.onclick=()=>{
     if(renderControls.hidden)return;
     const finish=finishes[button.dataset.render];
-    if(selectedRender===finish)clearRender();else applyMood(finish);
+    if(selectedRender===finish)clearRender();
+    else if(stage)presentFinish(button.dataset.render);
+    else applyMood(finish);
   };
 }
 function applyMood(finish){
@@ -618,6 +635,7 @@ const viewTitles={overview:'아파트 전체',living:'거실',room4:'룸 4',deta
 const moodTitles={warm:'따뜻한 우드',modern:'차분한 모던',blue:'블루 포인트'};
 let requestedPhoto=null;
 const plates=new Map();
+const usagePhotos={'detail-warm':'wood','detail-modern':'modern','room4-blue':'blue'};
 // Keep one view's clay and three finishes hot. Visible images stay in the DOM
 // until the wipe completes, even if a new view displaces them from the cache.
 const plateLimit=4;
@@ -647,7 +665,8 @@ function loadPlate(view,mood){
     const updatedLiving=key==='living-warm'||key==='living-modern';
     const updatedInterior=(view==='detail'||view==='window'||view==='room4')&&mood!=='clay';
     const revision=updatedInterior?(view==='room4'?'?v=28':view==='window'?'?v=26':'?v=27'):key==='overview-warm'||key==='overview-blue'?'?v=24':key==='overview-modern'||key==='living-blue'?'?v=23':updatedLiving?'?v=22':mood==='blue'?'?v=21':mood==='modern'?'?v=17':revised?'?v=13':'?v=11';
-    const file='assets/renders/'+key+suffix+extension;
+    const usage=stage&&usagePhotos[key];
+    const file=usage?'assets/presentation/images/gpt-'+usage+'.jpg':'assets/renders/'+key+suffix+extension;
     image.src=stage?.pack?stage.pack.asset(file):file+revision;
     pending=image.decode().then(()=>image).catch(error=>{
       if(plates.get(key)===pending)plates.delete(key);
@@ -874,17 +893,25 @@ function frame(now){
 }
 r.domElement.addEventListener('webglcontextrestored',modelChanged);
 // Use the existing floor plan, camera flight and material wipe for every cue.
+function presentFinish(mood){
+  if(!Object.hasOwn(finishes,mood))return;
+  if(followUsage){
+    const id=mood==='blue'?'room4-view':'detail-view';
+    if(active?.id!==id)selectView(viewpoints.find(v=>v.id===id));
+  }
+  if(selectedRender!==finishes[mood])applyMood(finishes[mood]);
+  stage.notify('mood',mood);
+}
 stage?.connect(({apt,mood})=>{
-  if(apt==='1'||apt==='3'){
+  if(apt!=='mood')followUsage=apt==='use';
+  if(apt==='1'||apt==='2'||apt==='3'){
     clearRender();
     go(Number(apt));
     return;
   }
-  const view=viewpoints.find(v=>v.id===apt+'-view')||null;
-  if(!Object.hasOwn(finishes,mood))return;
   if(step!==3)go(3);
-  if(active!==view)selectView(view);
-  if(selectedRender!==finishes[mood])applyMood(finishes[mood]);
+  if(apt==='overview'&&active)selectView(null);
+  presentFinish(mood);
 },()=>go(0));
 requestFrame();
 </script></body></html>
