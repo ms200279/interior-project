@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#f5f8fc">
+<title>자동급식기 · 제품 뷰어</title>
+<link rel="stylesheet" href="assets/feeder/viewer.css">
+</head>
+<body data-step="0">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+  <symbol id="shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></symbol>
+  <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zm0 20V12L3 7m9 5 9-5"/></symbol>
+  <symbol id="restore" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.6 7M4 4v6h6"/></symbol>
+  <symbol id="ruler" viewBox="0 0 24 24"><path d="m3 15 12-12 6 6L9 21zm3-3 2.5 2.5M9 9l1.5 1.5M12 6l2.5 2.5"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+  <symbol id="tag" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4zm4 4h8m-8 3h5"/></symbol>
+</svg>
+<main id="viewport" aria-label="자동급식기 3D 뷰어">
+  <div id="paper"></div>
+  <svg id="guides" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
+  <canvas id="view" aria-label="급식기와 분리형 밥그릇. 드래그로 회전, 휠로 확대 또는 축소" tabindex="0"></canvas>
+  <svg id="planInk" viewBox="-95 -190 190 380" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" hidden></svg>
+  <svg id="diagram" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="parts" aria-label="분해 부품"></div>
+  <header>
+    <div class="signature">
+      <svg viewBox="0 0 40 44" aria-hidden="true"><path d="M20 1 39 11 20 21 1 11Z" fill="currentColor"/><path d="m1 16 19 10 19-10v6L20 32 1 22zm0 11 19 10 19-10v6L20 43 1 33z" fill="currentColor"/></svg>
+      <h1>자동급식기<small>AUTOMATIC FEEDER</small></h1>
+    </div>
+    <div class="tools">
+      <div class="perspective">
+        <button id="preset" class="glass" type="button" aria-label="시점 선택" aria-expanded="false" aria-controls="choices">
+          <svg><use href="#cube"/></svg><span>입체도</span><svg class="chevron"><use href="#down"/></svg>
+        </button>
+        <div id="choices" class="glass" hidden>
+          <button data-angle="iso">입체도</button>
+          <button data-angle="front">정면도</button>
+          <button data-angle="side">우측면도</button>
+          <button data-angle="top">평면도</button>
+          <button data-angle="rear">배면도</button>
+        </div>
+      </div>
+      <div class="glass toolset">
+        <button id="annotate" title="치수 표시" aria-label="치수 표시" aria-pressed="true"><svg><use href="#ruler"/></svg></button>
+        <button id="reset" title="시점 초기화" aria-label="시점 초기화"><svg><use href="#restore"/></svg></button>
+        <button id="fullscreen" title="전체 화면" aria-label="전체 화면"><svg><use href="#expand"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <aside id="materials" role="group" aria-label="렌더 마감 선택" hidden>
+    <button data-finish="warm" aria-pressed="true"><i></i><span>우드</span></button>
+    <button data-finish="modern" aria-pressed="false"><i></i><span>모던</span></button>
+    <button data-finish="blue" aria-pressed="false"><i></i><span>지중해</span></button>
+  </aside>
+  <aside id="info" class="glass" hidden>
+    <button id="closePart" aria-label="부품 상세 닫기"><svg><use href="#close"/></svg></button>
+    <small></small><h2></h2><p></p><footer>추가 모델<span></span></footer>
+  </aside>
+  <div class="axis"><svg id="axis" viewBox="-39 -39 78 78" aria-hidden="true"></svg><span id="units">mm</span></div>
+  <div class="zoom glass" role="group" aria-label="확대 비율">
+    <button id="minusBtn" title="축소" aria-label="축소"><svg><use href="#minus"/></svg></button>
+    <button id="scale" aria-label="기본 배율로 돌아가기">100%</button>
+    <button id="plusBtn" title="확대" aria-label="확대"><svg><use href="#plus"/></svg></button>
+  </div>
+  <nav aria-label="제품 단계">
+    <button id="prev" class="glass arrow" aria-label="이전 단계" aria-keyshortcuts="ArrowLeft" disabled><svg><use href="#arrow"/></svg></button>
+    <div id="steps" class="glass">
+      <button data-step="0" aria-current="step"><b>01</b>도면</button>
+      <button data-step="1"><b>02</b>조립</button>
+      <button data-step="2"><b>03</b>렌더</button>
+      <button data-step="3"><b>04</b>분해도</button>
+      <button data-step="4"><b>05</b>재조립</button>
+    </div>
+    <button id="next" class="glass arrow" aria-label="다음 단계" aria-keyshortcuts="ArrowRight"><svg><use href="#arrow"/></svg></button>
+  </nav>
+  <div id="status" role="status">모델을 불러오는 중</div>
+  <div id="announce" class="sr" aria-live="polite"></div>
+</main>
+<script src="assets/three/three.min.js"></script>
+<script src="assets/feeder/cad.js"></script>
+<script src="assets/feeder/model.js"></script>
+<script src="assets/feeder/tabby.js"></script>
+<script src="assets/feeder/feeding.js"></script>
+<script src="assets/presentation/stage.js"></script>
+<script src="assets/feeder/viewer.js"></script>
+</body>
+</html>

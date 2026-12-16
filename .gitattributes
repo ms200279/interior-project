@@ -1,0 +1,3 @@
+# Keep the offline presentation byte-identical to the copy inside the ZIP.
+outputs/catalog-portable.html -text -diff linguist-generated=true
+outputs/catalog-presentation.zip binary
