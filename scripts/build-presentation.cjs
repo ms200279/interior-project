@@ -1,0 +1,60 @@
+// node scripts/build-presentation.cjs — portable presentation for the lecture hall.
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname,'..');
+const read = file => fs.readFileSync(path.join(root,file),'utf8');
+const script = source => '<script>'+source.replace(/<\/script/gi,'<\\/script')+'</script>';
+const inline = file => read(file)
+  .replace(/<script src="(assets\/[^"]+)"><\/script>/g, (_,source)=>script(read(source)))
+  .replace(/<link rel="stylesheet" href="(assets\/[^"]+)">/g, (_,source)=>'<style>'+read(source)+'</style>');
+
+const pages = {'apartment-84.html':inline('apartment-84.html'),'feeder.html':inline('feeder.html')};
+const files = {};
+function add(file){
+  const type = {jpg:'image/jpeg',png:'image/png',glb:'model/gltf-binary'}[file.split('.').at(-1)];
+  files[file] = [type,fs.readFileSync(path.join(root,file)).toString('base64')];
+}
+// Only the clay preview meshes are visible in flight. Fixed-camera finishes
+// are the 20 high-resolution render plates, including all three moods.
+for(const v of ['overview','living','window','room4','detail']){
+  for(const finish of ['clay','warm','modern-night','blue']){
+    add('assets/renders/'+v+'-'+finish+(v==='overview'?'.png':'.jpg'));
+  }
+}
+for(const file of ['sofa-preview.glb','cat-living.glb'])add('assets/furniture/'+file);
+const payload = {
+  pages, files, gltf: read('assets/three/GLTFLoader.js'),
+  utils: read('assets/three/BufferGeometryUtils.js'),
+  credits: read('assets/furniture/CREDITS.md')+'\n'+read('assets/three/LICENSE')
+};
+
+function install({pages,files,gltf,utils,credits}){
+  const urls = new Map();
+  const url = (bytes,type) => URL.createObjectURL(new Blob([bytes],{type}));
+  let moduleURL;
+  window.saiPack = {
+    pages,credits,
+    asset(file){
+      if(!urls.has(file)){
+        const [type,encoded] = files[file];
+        const raw = atob(encoded), bytes = new Uint8Array(raw.length);
+        for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+        urls.set(file,url(bytes,type));
+        delete files[file];
+      }
+      return urls.get(file);
+    },
+    loader(){
+      if(!moduleURL){
+        const dep=url(utils,'text/javascript');
+        moduleURL=url(gltf.replace('./BufferGeometryUtils.js',dep),'text/javascript');
+      }
+      return moduleURL;
+    }
+  };
+}
+const bundle=script('('+install.toString()+')('+JSON.stringify(payload).replace(/</g,'\\u003c')+');');
+const output=inline('presentation.html').replace('</main>',()=>'</main>\n'+bundle);
+fs.mkdirSync(path.join(root,'outputs'),{recursive:true});
+fs.writeFileSync(path.join(root,'outputs/Sai.html'),output);
+console.log('outputs/Sai.html', (Buffer.byteLength(output)/1048576).toFixed(1),'MiB');
