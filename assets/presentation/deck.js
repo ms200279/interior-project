@@ -13,7 +13,7 @@
   function material(value,changeOnly=false){
     mood=value;
     const current=slides[index], {feed,apt}=current.dataset;
-    const backup=apt!==undefined&&!ready(viewers.apt)&&!!current.querySelector('.still');
+    const backup=(apt==='overview'||apt==='use')&&!ready(viewers.apt);
     $('finishes').hidden=feed!=='2'&&!backup;
     $('finishes').classList.toggle('backup',backup);
     for(const b of finishes) b.setAttribute('aria-pressed',String(b.dataset.mood===mood));
@@ -23,11 +23,12 @@
     if(!apt)return;
     if(ready(viewers.apt)){
       viewers.apt.contentWindow.postMessage({sai:'show',apt:changeOnly?'mood':apt,mood},'*');
-    }else if(backup){
+    }else if(apt==='3'||backup){
       const photo=current.querySelector('img');
-      const file=apt==='overview'
-        ? 'assets/renders/overview-'+(mood==='modern'?'modern-night':mood)+'.png'
-        : 'assets/presentation/images/gpt-'+(mood==='warm'?'wood':mood)+'.jpg';
+      const finish=apt==='3'?'clay':mood==='modern'?'modern-night':mood;
+      const file=apt==='use'
+        ? 'assets/presentation/images/gpt-'+(mood==='warm'?'wood':mood)+'.jpg'
+        : 'assets/renders/overview-'+finish+'.png';
       photo.dataset.mood=mood;
       photo.src=window.saiPack?.asset(file)??file;
     }
@@ -38,9 +39,7 @@
       advancePending=true;
       return;
     }
-    let next=index+delta;
-    while(!ready(viewers.apt)&&slides[next]?.matches('[data-apt]:empty'))next+=delta;
-    go(next);
+    go(index+delta);
   }
   function go(i){
     if(i<0 || i>=slides.length || i===index) return;
@@ -87,7 +86,7 @@
     else if(k==='Home') go(0);
     else if(k==='End') go(slides.length-1);
     else if(k.toLowerCase()==='f' && document.fullscreenEnabled) full();
-    else if(['1','2','3'].includes(k) && (!$('finishes').hidden||['model','home','use'].includes(slides[index].id))){
+    else if(['1','2','3'].includes(k) && (!$('finishes').hidden||(ready(viewers.apt)&&['model','home','use'].includes(slides[index].id)))){
       material(finishes[Number(k)-1].dataset.mood,true);
     }
     else return false;

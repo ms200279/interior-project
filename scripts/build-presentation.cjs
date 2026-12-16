@@ -1,4 +1,4 @@
-// node scripts/build-presentation.cjs — portable presentation for the lecture hall.
+// node scripts/build-presentation.cjs --portable writes the single-file handoff.
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname,'..');
@@ -63,10 +63,16 @@ const output = inline('presentation.html')
     const bytes=fs.readFileSync(path.join(root,file)).toString('base64');
     return '<img'+attrs+'src="data:image/'+(file.endsWith('.png')?'png':'jpeg')+';base64,'+bytes+'"';
   });
-if(/(?:src|href)="assets\//.test(output))throw new Error('발표 파일에 외부 리소스 경로가 남아 있습니다.');
+// Check the outer document and both embedded scenes before writing the file.
+for(const html of [output, ...Object.values(pages)]){
+  const resource=/<(?:script|link|img|iframe|video|source|audio)\b[^>]*?\s(?:src|href|poster)\s*=\s*["'](?!data:|#)([^"']+)/i.exec(html);
+  if(resource)throw new Error('발표 파일에 외부 리소스 경로가 남아 있습니다. '+resource[1]);
+}
 fs.mkdirSync(path.join(root,'outputs'),{recursive:true});
-fs.writeFileSync(path.join(root,'outputs/catalog.html'),output);
+const portable=process.argv.includes('--portable');
+const destination=portable?'outputs/catalog-portable.html':'outputs/catalog.html';
+fs.writeFileSync(path.join(root,destination),output);
 // Refresh the previous presentation path for presenters who bookmarked it.
 const legacy = path.join(root,'outputs/Sai.html');
-if(fs.existsSync(legacy))fs.writeFileSync(legacy,output);
-console.log('outputs/catalog.html', (Buffer.byteLength(output)/1048576).toFixed(1),'MiB');
+if(!portable && fs.existsSync(legacy))fs.writeFileSync(legacy,output);
+console.log(destination, (Buffer.byteLength(output)/1048576).toFixed(1),'MiB');
